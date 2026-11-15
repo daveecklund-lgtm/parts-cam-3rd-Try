@@ -135,6 +135,10 @@
     font:600 10px/15px 'IBM Plex Mono',monospace; text-align:center;
   }
   .thumb.tag .num{background:var(--orange);color:#1c1d1f;}
+  /* double-tapped KEY photo (the one the desktop reads for part info) */
+  .thumb.key{border:2px solid #ffd23f;}
+  .thumb .star{position:absolute;bottom:1px;left:3px;z-index:2;pointer-events:none;
+    color:#ffd23f;font-size:15px;line-height:1;text-shadow:0 0 3px #000;}
   .thumb.oldpart{opacity:0.55;}
   /* press-and-hold then drag to reorder: no iOS image callout / text selection */
   .thumb{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;}
@@ -155,6 +159,19 @@
   .btn-primary{background:var(--orange);color:#1c1d1f;}
   .btn-primary:disabled{background:var(--panel-alt);color:var(--text-dim);}
   .btn-secondary{background:transparent;color:var(--text-dim);border:1px solid var(--line);}
+  /* in-page confirm: iOS freezes the camera preview behind native confirm() */
+  .ask-wrap{position:fixed;inset:0;z-index:50;display:none;align-items:center;justify-content:center;
+    background:rgba(0,0,0,0.45);padding:16px;}
+  .ask-wrap.on{display:flex;}
+  .ask-box{width:100%;max-width:340px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px;}
+  .ask-box p{margin:0 0 14px;font-size:15px;line-height:1.4;}
+  /* the photo being deleted, shown big enough to actually recognise */
+  .ask-img{display:none;width:100%;max-height:52vh;object-fit:contain;border-radius:8px;
+    margin:0 0 14px;background:#000;border:1px solid var(--line);}
+  .ask-img.on{display:block;}
+  .ask-box .row{display:flex;gap:8px;}
+  .ask-box .row .btn{flex:1;}
+  .btn-danger{background:#b00020;color:#fff;}
   .btn-google{background:#fff;color:#333;display:flex;align-items:center;justify-content:center;gap:8px;}
 
   .setup-panel{
@@ -385,6 +402,7 @@
     <p class="dims-last" id="dimsLast"></p>
     <button class="btn btn-primary" onclick="saveDims(this)" style="width:100%;">Save dimensions</button>
     <button class="btn btn-secondary" onclick="skipShelf(this)" style="width:100%;margin-top:6px;">Save without shelf</button>
+    <button class="btn btn-secondary" onclick="morePhotosFromPanel()" style="width:100%; margin-top:6px;">Take more photos first</button>
     <button class="btn btn-secondary" onclick="toggleDims()" style="width:100%; margin-top:6px;">Cancel</button>
     <button class="btn btn-secondary" onclick="deleteRetakePhoto6(this)" style="width:100%; margin-top:6px; color:#b00020; border-color:#b00020;">Delete &amp; retake photo 6</button>
   </div>
@@ -433,6 +451,7 @@
     </button>
     <button class="btn btn-primary" id="uploadAllBtn" onclick="processQueue()" style="visibility:hidden;">Upload All to Drive</button>
     <button class="btn btn-secondary" id="downloadAllBtn" onclick="downloadReady()" style="visibility:hidden;">Save photos to phone</button>
+    <button class="btn btn-secondary" id="moreBtn" onclick="toggleMorePhotos()">More photos (past 6)</button>
     <button class="btn btn-secondary" id="dimsBtn" onclick="toggleDims()">Dimensions &amp; weight</button>
     <button class="btn btn-secondary" id="editLastBtn" onclick="editLastItem()">Edit last item</button>
     <button class="btn btn-secondary" id="locPendBtn" onclick="toggleLocations()">Assign shelf locations</button>
@@ -445,7 +464,7 @@
 <script>
 const OUTPUT_SIZE = "1600x1600";
 const PADDING = "5%";
-const APP_VERSION = 'v3.11.0';   // bump this when deploying; shown in the header
+const APP_VERSION = 'v3.14.0';   // bump this when deploying; shown in the header
 const PHOTOS_PER_ITEM = 6;   // prompt for dimensions on every 6th shot
 const DRIVE_FOLDER_NAME = "Ford Parts Photos";
 
@@ -504,8 +523,15 @@ function playShutterSound(){
   }catch(e){ /* audio not available, ignore */ }
 }
 
+// "More photos": the partSeq allowed past 6 photos (null = none). Photos 7+ of that part are
+// named '-x' so the desktop keeps them with it instead of starting a new item at 6, and
+// photo 6 no longer pops the dims panel -- "Finish part" does (Dave 2026-10-28).
+let extendPart = null;
+const isExtended = () => extendPart === partSeq;
+
 function flashShotNumber(){
-  shotCount = (shotCount % 6) + 1; // cycles 1,2,3,4,5,6,1,2...
+  // cycles 1,2,3,4,5,6,1,2... -- or keeps counting 7, 8, 9... on a "More photos" part
+  shotCount = isExtended() ? shotCount + 1 : (shotCount % 6) + 1;
   const el = document.getElementById('shotFlash');
   el.textContent = shotCount;
   el.classList.remove('pop','small');
@@ -615,6 +641,46 @@ function reviveCamera(){
   }
 }
 
+// iOS can leave the <video> frozen while still reporting it as playing, so reviveCamera's
+// check sees nothing wrong.
+// After a delete: do exactly what minimize/reopen does (pagehide stops the camera,
+// pageshow starts it) -- the only thing proven to unfreeze it. Re-attaching the stream
+// was NOT enough on Dave's iPhone (still froze on every retake, 2026-10-28).
+function kickCameraSoon(){
+  stopCamera();
+  setTimeout(startCamera, 150);
+}
+
+// Promise-based Yes/No drawn IN the page -- native confirm() pauses the camera preview on
+// iOS and it stays frozen until the app is backgrounded (Dave 2026-10-22).
+function askConfirm(msg, yesText, imgSrc){
+  return new Promise(resolve => {
+    const wrap = document.getElementById('askWrap');
+    const yes = document.getElementById('askYes'), no = document.getElementById('askNo');
+    document.getElementById('askMsg').textContent = msg;
+    yes.textContent = yesText || 'Delete';
+    // Show the photo itself when we have one. A broken/missing thumbUrl hides the
+    // image rather than leaving a broken-image icon sitting in a destructive dialog.
+    const img = document.getElementById('askImg');
+    if(img){
+      img.onerror = () => img.classList.remove('on');
+      if(imgSrc){ img.src = imgSrc; img.classList.add('on'); }
+      else { img.removeAttribute('src'); img.classList.remove('on'); }
+    }
+    const done = ok => {
+      wrap.classList.remove('on');
+      if(img){ img.classList.remove('on'); img.onerror = null; img.removeAttribute('src'); }
+      yes.onclick = no.onclick = wrap.onclick = null;
+      reviveCamera();                 // belt and braces; nothing should have paused it
+      resolve(ok);
+    };
+    yes.onclick = () => done(true);
+    no.onclick = () => done(false);
+    wrap.onclick = e => { if(e.target === wrap) done(false); };   // tap outside = cancel
+    wrap.classList.add('on');
+  });
+}
+
 // Recover a stalled upload queue when the app comes back to the foreground -- iOS freezes
 // in-flight fetches while the tab is backgrounded, which used to force a close/reopen to
 // get photos moving again (Dave 2026-09-24). Rescue any wedged 'processing' item and retry
@@ -647,6 +713,7 @@ window.addEventListener('pagehide', ()=>{ stopCamera(); });
 
 function newPart(){
   shotCount = 0;
+  extendPart = null;
   clearStrip();                 // starting a fresh part -> drop the last item's mini images
   const el = document.getElementById('shotFlash');
   el.textContent = 'NEW PART';
@@ -674,18 +741,20 @@ function capturePhoto(){
   // A retake fills the slot freed by deleting a photo (lowest first); decided here, in
   // the tap, so the dims prompt below knows whether this is a retake.
   const slot = retakeSlots.length ? Math.min(...retakeSlots) : null;
+  let pos = shotCount;
   if(slot !== null){
     retakeSlots = retakeSlots.filter(s => s !== slot);
-    const pos = queue.filter(q => q.part === partSeq && q.id < slot).length + 1;
+    pos = queue.filter(q => q.part === partSeq && q.id < slot).length + 1;
     document.getElementById('shotFlash').textContent = pos;   // show the slot it fills
   }
+  const extra = isExtended() && pos > PHOTOS_PER_ITEM;   // photo 7+ of a "More photos" part
   // shotCount cycles 1..6 per part and is reset by "New Part". idCounter never resets,
   // so a modulo on it drifts out of sync the moment New Part is used.
   const shotForThisPhoto = shotCount;
   // The tape-tag (dims) shot: the 6th photo, unless this part already has its tag (a
   // retake of photo 4 after photo 6 must not reopen the dims panel or become the tag).
   const hasTag = queue.some(q => q.part === partSeq && q.isTag);
-  const isTag = shotForThisPhoto === PHOTOS_PER_ITEM && !hasTag;
+  const isTag = shotForThisPhoto === PHOTOS_PER_ITEM && !hasTag && !isExtended();
   if(isTag){
     // Must happen inside the tap handler: iOS only raises the keyboard when focus()
     // runs in a user gesture, and the toBlob/setTimeout path has already left it.
@@ -721,7 +790,8 @@ function capturePhoto(){
   canvas.toBlob((blob)=>{
     const id = slot !== null ? slot : bumpCounter();
     const thumbUrl = URL.createObjectURL(blob);
-    queue.push({ id, capturedMs, status:'queued', rawBlob: blob, jpgBlob:null, thumbUrl, part, isTag });
+    queue.push({ id, capturedMs, status:'queued', rawBlob: blob, jpgBlob:null, thumbUrl, part, isTag,
+                 extra, isKey: false });
     renderStrip();
     updateCounts();
     processQueue();
@@ -934,7 +1004,8 @@ async function uploadToDrive(item){
     // Pad the shot number so Drive's name sort matches shot order. Unpadded, the folder
     // reads 1, 10, 11, 12, 2, 20... which scrambles every item. The desktop parses the
     // number with int(), so '006' and '6' are identical to it.
-    name: `ford-part-${String(item.id).padStart(3, '0')}-${item.capturedMs || Date.now()}.jpg`,
+    // + '-k' (double-tapped key photo) / '-x' (photo 7+): see photoMarks()
+    name: `ford-part-${String(item.id).padStart(3, '0')}-${item.capturedMs || Date.now()}${photoMarks(item)}.jpg`,
     parents: [driveFolderId]
   };
   // On a RETRY, the previous attempt may have actually landed on Drive (frozen response) --
@@ -1061,7 +1132,7 @@ async function deleteRetakePhoto6(btn){
   }
   if(!lastUpload || !lastUpload.id){ toast('No photo to delete yet', true); return; }
   if(!accessToken){ toast('Not connected to Drive', true); return; }
-  if(!confirm('Delete photo 6 and take it again?')) return;
+  if(!(await askConfirm('Delete photo 6 and take it again?'))) return;
   const orig = btn ? btn.textContent : '';
   if(btn){ btn.disabled = true; btn.textContent = 'Deleting…'; }
   try{
@@ -1083,7 +1154,7 @@ async function deleteRetakePhoto6(btn){
     setLastUpload(null);
     if(shotCount > 0) shotCount = shotCount - 1;   // 6 -> 5, so the next shot is 6 again
     document.getElementById('dimsPanel').style.display = 'none';
-    reviveCamera();                                // restart the preview (panel had paused it)
+    kickCameraSoon();                              // restart the preview (panel had paused it)
     toast('Photo 6 deleted — take it again');
   }catch(e){
     toast('Could not delete: ' + (e.message || e), true);
@@ -1092,9 +1163,6 @@ async function deleteRetakePhoto6(btn){
   }
 }
 
-// ---------- audible callouts (Dave 2026-10-19: default ON) ----------
-// Each number is spoken as it's committed ("Length 10" ... "Weight 6 pounds") so a typo is
-// heard before Save, and the full set is read back after Save. Eyes stay on the part.
 // ---------- dictation: say four numbers, they drop straight in ----------
 // Dave: "I want to speak 4 numbers and they drop instantly." No command words and no
 // readback -- bare numbers only: "12 5 3 2" -> length, width, height, weight in lb.
@@ -1330,8 +1398,9 @@ function waitForUploads(timeoutMs = 40000){
 }
 
 async function uploadCondNote(photoName, text){
-  // Free text cannot go in the filename, so it rides in ford-cond-<epoch>.json where
-  // <epoch> is the tag photo's own timestamp -- an exact link, no time-window guessing.
+  // Fallback for a note too long for the photo name (see renameWithDims): it rides in
+  // ford-cond-<epoch>.json where <epoch> is the tag photo's own timestamp -- an exact link,
+  // no time-window guessing.
   const m = /ford-part-\d+-(\d+)/.exec(photoName);
   if(!m) return;
   if(!driveFolderId){ driveFolderId = await ensureDriveFolder(); }
@@ -1349,15 +1418,23 @@ async function uploadCondNote(photoName, text){
   }
 }
 
-async function renameWithDims(L, W, H, wt, loc, qty, pn){
-  // Encode as a suffix: ford-part-<shot>-<epoch>-<L>x<W>x<H>x<lb>[-qN][-cXX][-pPN][-SHELF].jpg
+// Longest photo name that still fits Windows' 260-character path limit on the desktop, once
+// it sits in the work folder with '_ebay' added. A longer note goes in a sidecar instead.
+const PHOTO_NAME_MAX = 190;
+
+// Returns true if the condition note went on the name (false = caller must sidecar it).
+async function renameWithDims(L, W, H, wt, loc, qty, pn, note){
+  // Encode as a suffix: ford-part-<shot>-<epoch>-<L>x<W>x<H>x<lb>[-qN][-cXX][-pPN][-nNOTE][-SHELF].jpg
   // parse_ts/parse_seq on the desktop both use re.search, so the extra suffix is
   // invisible to photo grouping -- the numbers just ride along on the item's own photo.
   const base = stripDims(lastUpload.name).replace(/\.jpg$/i, '');
   const q = (qty && qty > 1) ? `-q${qty}` : '';
   const c = condCode ? `-c${condCode}` : '';        // New is the default and writes nothing
   const p = pn ? `-p${pn}` : '';                    // already encodePN'd
-  const newName = `${base}-${L}x${W}x${H}x${wt}${q}${c}${p}${loc ? '-' + loc : ''}.jpg`;
+  const build = n => `${base}-${L}x${W}x${H}x${wt}${q}${c}${p}${n}${loc ? '-' + loc : ''}.jpg`;
+  const withNote = note ? build('-n' + encodeNote(note)) : '';
+  const noteOnName = !!note && withNote.length <= PHOTO_NAME_MAX;
+  const newName = noteOnName ? withNote : build('');
   const res = await fetchWithTimeout(
     `https://www.googleapis.com/drive/v3/files/${lastUpload.id}`, {
       method: 'PATCH',
@@ -1369,7 +1446,7 @@ async function renameWithDims(L, W, H, wt, loc, qty, pn){
     throw new Error(`rename ${res.status}`);
   }
   setLastUpload({ id: lastUpload.id, name: newName });
-  return newName;
+  return noteOnName;
 }
 
 let onHandQty = 1;
@@ -1427,9 +1504,11 @@ function editLastItem(){
     document.getElementById('dimWt').value = m[4].startsWith('o') ? '.' + m[4].slice(1) : m[4];
     setQty(m[5] ? parseInt(m[5], 10) : 1);
     setCond(m[6] || '');
-    document.getElementById('condDesc').value = '';   // notes live in a sidecar, not the name
+    // from the name, so it's kept on re-save (a note too long for the name stays in its
+    // sidecar: blank here, and the desktop still reads it unless a new note is typed)
+    document.getElementById('condDesc').value = decodeNote(m[8]);
     document.getElementById('dimPN').value = decodePN(m[7]);   // kept on re-save, not wiped
-    document.getElementById('dimLoc').value = (m[8] || '').replace(/~/g, '/');
+    document.getElementById('dimLoc').value = (m[9] || '').replace(/~/g, '/');
     toast('Editing the last item -- change anything and save again');
   }else{
     DIM_FIELDS.forEach(id => document.getElementById(id).value = '');
@@ -1489,16 +1568,18 @@ async function saveDims(btn){
     // desktop uses it instead of reading the photo with no time-window matching.
     const pnEnc = encodePN(document.getElementById('dimPN').value);
     const pnTyped = decodePN(pnEnc);
+    const note = condCode ? document.getElementById('condDesc').value.trim() : '';
+    const sidecarNote = async () => {
+      try{ await uploadCondNote(lastUpload.name, note); how += ' + note file'; }
+      catch(e){ console.error(e); toast('Dimensions saved, condition note FAILED', true); }
+    };
     let how;
     try{
-      await renameWithDims(L, W, H, wtCode, loc, onHandQty, pnEnc);
+      const noteOnName = await renameWithDims(L, W, H, wtCode, loc, onHandQty, pnEnc, note);
       how = loc ? `on photo name, shelf ${loc.replace(/~/g, '/')}` : 'on photo name';
       if(pnTyped) how += `, PN ${pnTyped}`;
-      const note = condCode ? document.getElementById('condDesc').value.trim() : '';
-      if(note){
-        try{ await uploadCondNote(lastUpload.name, note); how += ' + note'; }
-        catch(e){ console.error(e); toast('Dimensions saved, condition note FAILED', true); }
-      }
+      if(noteOnName) how += ' + note';
+      else if(note) await sidecarNote();         // too long to fit on the name
     }catch(e){
       // Rename failed (photo already moved, permissions, offline). Fall back to a
       // sidecar record rather than losing the numbers Dave just typed.
@@ -1514,6 +1595,7 @@ async function saveDims(btn){
         try{ await uploadManualPN(pnTyped); how += ` + PN ${pnTyped}`; }
         catch(e2){ console.error(e2); toast('Dimensions saved, part number FAILED', true); }
       }
+      if(note) await sidecarNote();
     }
     const wtTxt = wtOz ? `${wtOz} oz` : (wt > 0 ? `${wt} lb` : '15 oz (default)');
     lastDimsMsg = `Last saved  ${L} x ${W} x ${H} in, ${wtTxt}` +
@@ -1523,6 +1605,8 @@ async function saveDims(btn){
     ['dimL','dimW','dimH','dimWt'].forEach(i => document.getElementById(i).value = '');
     document.getElementById('dimPN').value = '';
     document.getElementById('dimsPanel').style.display = 'none';
+    // a "More photos" part ends here: next photo is 1 (the 1..6 modulo would give 3 after 8)
+    if(isExtended()){ shotCount = 0; extendPart = null; }
     clearStrip();                 // dims saved -> the item's mini images disappear
     reviveCamera();
     toast(`Saved ${L} x ${W} x ${H}, ${wtTxt}, qty ${onHandQty} (${how})`);
@@ -1539,8 +1623,32 @@ async function saveDims(btn){
 // exactly the queue of parts still waiting for a shelf -- no extra bookkeeping needed.
 // No /i flag: the qty marker is strictly lowercase 'q' so it can never be confused
 // with an uppercase shelf code such as Q5.
-// Groups: 1-4 dims, 5 qty, 6 condition, 7 typed part number, 8 shelf.
-const DIMS_RE = /-(\d+)x(\d+)x(\d+)x(o?\d+)(?:-q(\d+))?(?:-c(no|ru|us|fp))?(?:-p([A-Z0-9_]+))?(?:-([A-Za-z0-9 ._~\-]+))?\.(?:jpe?g|JPE?G)$/;
+// Groups: 1-4 dims, 5 qty, 6 condition, 7 typed part number, 8 condition note, 9 shelf.
+const DIMS_RE = /-(\d+)x(\d+)x(\d+)x(o?\d+)(?:-q(\d+))?(?:-c(no|ru|us|fp))?(?:-p([A-Z0-9_]+))?(?:-n([A-Za-z0-9_~]+))?(?:-([A-Za-z0-9 ._~\-]+))?\.(?:jpe?g|JPE?G)$/;
+
+function encodeNote(raw){
+  // The condition note rides in the name as -n<NOTE>: letters and digits as-is, space as '_',
+  // anything else as ~XX (UTF-8 hex), so the segment has no '-' or '.' and ends cleanly at the
+  // shelf. Not '%': it would be misread anywhere a name passes through a URL.
+  // The lowercase 'n' can never start a shelf, which encodeLoc always uppercases.
+  let out = '';
+  for(const b of new TextEncoder().encode(String(raw || ''))){
+    const ch = String.fromCharCode(b);
+    if(/[A-Za-z0-9]/.test(ch)) out += ch;
+    else if(ch === ' ') out += '_';
+    else out += '~' + b.toString(16).toUpperCase().padStart(2, '0');
+  }
+  return out;
+}
+
+function decodeNote(enc){
+  const s = String(enc || ''), bytes = [];
+  for(let i = 0; i < s.length; i++){
+    if(s[i] === '~'){ bytes.push(parseInt(s.substr(i + 1, 2), 16)); i += 2; }
+    else bytes.push(s[i] === '_' ? 32 : s.charCodeAt(i));
+  }
+  return new TextDecoder().decode(new Uint8Array(bytes));
+}
 
 function encodePN(raw){
   // A typed part number rides in the name as -p<PN>. Its dashes/spaces become '_' so the
@@ -1604,7 +1712,7 @@ async function loadPendingLocations(){
   try{ files = await driveList(); }
   catch(e){ list.innerHTML = `<div class="loc-empty">Could not read Drive: ${e.message}</div>`; return; }
 
-  let pending = files.filter(f => { const m = DIMS_RE.exec(f.name); return m && !m[8]; });
+  let pending = files.filter(f => { const m = DIMS_RE.exec(f.name); return m && !m[9]; });
   const total = pending.length;
   pending = pending.slice(0, LOC_MAX_ROWS);   // newest first; cap so the tab cannot be OOM-killed
   if(!pending.length){
@@ -1746,8 +1854,9 @@ async function deletePhoto(item){
   if(item.status === 'processing'){ toast('Wait for it to finish uploading, then tap x', true); return; }
   const pos = positionOf(item);
   const current = item.part === partSeq;
-  const ok = confirm(`Delete photo ${pos}?` + (current ? ' The next photo you take goes in its place.' : ''));
-  reviveCamera();                                  // iOS pauses the preview behind confirm()
+  const ok = await askConfirm(`Delete photo ${pos}?` +
+                              (current ? ' The next photo you take goes in its place.' : ''),
+                              'Delete', item.thumbUrl);
   if(!ok) return;
   if(item.driveId){
     if(!accessToken){ toast('Not connected to Drive', true); return; }
@@ -1769,7 +1878,81 @@ async function deletePhoto(item){
     if(shotCount > 0) shotCount--;                 // so photo 6 still opens the dims panel
   }
   removeItem(item.id);
+  kickCameraSoon();                                // viewfinder guaranteed live for the retake
   toast(current ? `Photo ${pos} deleted — take it again` : `Photo ${pos} deleted`);
+}
+
+// ---------- key photo + more-than-6 ----------
+// Markers ride right after the epoch, BEFORE any dims suffix (whose last field is free-text
+// shelf, so a marker after it would be read as a shelf). The desktop reads them:
+//   -k  the key photo (read for part info)   -x  photo 7+ (keep with this part)
+function photoMarks(item){
+  return (item.isKey ? '-k' : '') + (item.extra ? '-x' : '');
+}
+function withMarks(name, item){
+  return name.replace(/^(ford-part-\d+-\d+)((?:-[kx](?=[-.]))*)/i, (_, base) => base + photoMarks(item));
+}
+// Rename an already-uploaded photo so its name carries its current markers.
+async function syncMarks(item){
+  if(!item.driveId || !item.driveName) return;      // not uploaded yet: upload names it
+  const name = withMarks(item.driveName, item);
+  if(name === item.driveName) return;
+  await driveRename(item.driveId, name);
+  item.driveName = name;
+  if(lastUpload && lastUpload.id === item.driveId) setLastUpload({ id: item.driveId, name });
+}
+
+// Double-tap a thumbnail -> that photo is the part's KEY photo (the one the desktop reads for
+// the part number / tag). Double-tap it again to go back to the default (the last photo).
+async function setKeyPhoto(item){
+  const others = queue.filter(q => q.part === item.part && q.isKey && q !== item);
+  const touched = [item, ...others];
+  if(touched.some(q => q.status === 'processing')){
+    toast('A photo is still uploading — double-tap again in a moment', true); return;
+  }
+  if(touched.some(q => q.driveId) && !accessToken){ toast('Not connected to Drive', true); return; }
+  const was = touched.map(q => q.isKey);
+  const on = !item.isKey;
+  others.forEach(q => q.isKey = false);
+  item.isKey = on;
+  renderStrip();
+  try{
+    for(const q of touched) await syncMarks(q);
+    toast(on ? `★ Photo ${positionOf(item)} is the key photo` : 'Key photo cleared — the last photo is read');
+  }catch(e){
+    touched.forEach((q, k) => q.isKey = was[k]);   // put the strip back the way Drive is
+    renderStrip();
+    toast('Could not set key photo: ' + (e.message || e), true);
+  }
+}
+
+function updateMoreBtn(){
+  const b = document.getElementById('moreBtn');
+  if(!b) return;
+  b.textContent = isExtended() ? 'Finish part → dimensions' : 'More photos (past 6)';
+  b.classList.toggle('btn-primary', isExtended());
+  b.classList.toggle('btn-secondary', !isExtended());
+}
+
+// Main button: first tap lets this part go past 6; second tap ("Finish part") opens dims.
+function toggleMorePhotos(){
+  if(isExtended()){
+    openDimsForEntry();             // in the tap -> iOS raises the keyboard
+    return;
+  }
+  extendPart = partSeq;
+  // photo 6 may already have been taken as the tag: it's just a normal photo now
+  queue.forEach(q => { if(q.part === partSeq) q.isTag = false; });
+  renderStrip(); updateMoreBtn();
+  toast('Keep shooting — tap "Finish part" when done');
+}
+
+// From the dims panel (popped up at photo 6): close it and keep shooting this part.
+function morePhotosFromPanel(){
+  clearTimeout(dimsAdvanceTimer);
+  document.getElementById('dimsPanel').style.display = 'none';
+  if(!isExtended()) toggleMorePhotos();
+  kickCameraSoon();                 // the panel paused the preview
 }
 
 // Drag-reorder: hand the part's existing shot numbers out again in the new order, and
@@ -1893,21 +2076,36 @@ function wireDrag(div, item){
   div.addEventListener('contextmenu', e => e.preventDefault());   // long-press menu
 }
 
+let lastThumbTap = { id: null, t: 0 };
 function renderStrip(){
   if(stripDragging) return;                        // redrawn when the drag ends
+  updateMoreBtn();
   const strip = document.getElementById('strip');
   strip.innerHTML = '';
   stripGroups().forEach(group => group.forEach((item, k) => {
     const div = document.createElement('div');
     const current = item.part === partSeq;
     // .uploaded -> green frame; .tag -> orange number (the tape-tag shot stays last)
-    div.className = 'thumb ' + item.status + (item.isTag ? ' tag' : '') + (current ? '' : ' oldpart');
+    div.className = 'thumb ' + item.status + (item.isTag ? ' tag' : '') + (item.isKey ? ' key' : '')
+                    + (current ? '' : ' oldpart');
     div.dataset.id = item.id;
     div.dataset.part = item.part;
     const canDelete = item.status !== 'processing';
     div.innerHTML = `<img src="${item.thumbUrl}"><div class="num">${k + 1}</div>`
+      + (item.isKey ? '<div class="star">★</div>' : '')
       + `<div class="badge ${item.status}">${labelFor(item.status)}</div>`
       + (canDelete ? '<div class="del-btn">&times;</div>' : '');
+    // double-tap = key photo (own timing: a dblclick event is unreliable on iOS)
+    div.addEventListener('click', e => {
+      if(e.target.closest('.del-btn')) return;
+      const now = Date.now();
+      if(now - (lastThumbTap.id === item.id ? lastThumbTap.t : 0) < 350){
+        lastThumbTap = { id: null, t: 0 };
+        setKeyPhoto(item);
+      }else{
+        lastThumbTap = { id: item.id, t: now };
+      }
+    });
     if(item.status === 'error'){
       div.onclick = ()=>{ item.status='queued'; item.errorMsg=null; renderStrip(); updateCounts(); processQueue(); };
     }
@@ -1994,5 +2192,15 @@ window.addEventListener('load', async ()=>{
   updateCounts();
 });
 </script>
+<div class="ask-wrap" id="askWrap">
+  <div class="ask-box">
+    <img class="ask-img" id="askImg" alt="">
+    <p id="askMsg"></p>
+    <div class="row">
+      <button class="btn btn-secondary" id="askNo">Cancel</button>
+      <button class="btn btn-danger" id="askYes">Delete</button>
+    </div>
+  </div>
+</div>
 </body>
 </html>
