@@ -479,7 +479,7 @@
 <script>
 const OUTPUT_SIZE = "1600x1600";
 const PADDING = "5%";
-const APP_VERSION = 'v3.17.0';   // bump this when deploying; shown in the header
+const APP_VERSION = 'v3.17.1';   // bump this when deploying; shown in the header
 const APP_DATE = '2026-12-14';   // date of that version -- update it with APP_VERSION
 const PHOTOS_PER_ITEM = 6;   // prompt for dimensions on every 6th shot
 const DRIVE_FOLDER_NAME = "Ford Parts Photos";
@@ -576,13 +576,17 @@ function forceUpdate(){
   location.replace(location.pathname + '?v=' + Date.now());
 }
 
+const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+function verLabel(){
+  // 'v3.17.1 · Dec 14 2026' -- built from the parts so no time zone can shift the day
+  const [y, mo, d] = APP_DATE.split('-').map(Number);
+  return `${APP_VERSION} · ${MONTHS[mo - 1]} ${d} ${y}`;
+}
 (function showVersion(){
   const el = document.getElementById('appVer');
   if(!el) return;
   // 'v3.16.0 · Dec 11 2026' -- built from the parts so no time zone can shift the day
-  const [y, mo, d] = APP_DATE.split('-').map(Number);
-  const mon = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][mo - 1];
-  el.textContent = `${APP_VERSION} · ${mon} ${d} ${y}`;
+  el.textContent = verLabel();
   el.title = 'Tap to load the latest version';
   el.onclick = forceUpdate;
 })();
@@ -594,10 +598,14 @@ function forceUpdate(){
   try{
     const res = await fetch(location.pathname + '?_=' + Date.now(), { cache: 'no-store' });
     if(!res.ok) return;
-    const m = /APP_VERSION\s*=\s*'([^']+)'/.exec(await res.text());
+    const txt = await res.text();
+    const m = /APP_VERSION\s*=\s*'([^']+)'/.exec(txt);
     if(!m || m[1] === APP_VERSION) return;
     const el = document.getElementById('appVer');
-    if(el){ el.textContent = `${APP_VERSION} → ${m[1]}`; el.classList.add('stale'); }
+    // keep the date on screen even when an update is waiting (Dave 2026-12-14: "show the date always")
+    const dm = /APP_DATE\s*=\s*'(\d+)-(\d+)-(\d+)'/.exec(txt);
+    const newDate = dm ? ` · ${MONTHS[+dm[2] - 1]} ${+dm[3]} ${dm[1]}` : '';
+    if(el){ el.textContent = `${verLabel()} → ${m[1]}${newDate}`; el.classList.add('stale'); }
     toast(`Update ${m[1]} available — tap the version to load it`);
   }catch(e){ /* offline: keep running the copy we have */ }
 })();
