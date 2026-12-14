@@ -479,8 +479,8 @@
 <script>
 const OUTPUT_SIZE = "1600x1600";
 const PADDING = "5%";
-const APP_VERSION = 'v3.16.0';   // bump this when deploying; shown in the header
-const APP_DATE = '2026-12-11';   // date of that version -- update it with APP_VERSION
+const APP_VERSION = 'v3.17.0';   // bump this when deploying; shown in the header
+const APP_DATE = '2026-12-14';   // date of that version -- update it with APP_VERSION
 const PHOTOS_PER_ITEM = 6;   // prompt for dimensions on every 6th shot
 const DRIVE_FOLDER_NAME = "Ford Parts Photos";
 
@@ -543,7 +543,11 @@ function playShutterSound(){
 // named '-x' so the desktop keeps them with it instead of starting a new item at 6, and
 // photo 6 no longer pops the dims panel -- "Finish part" does (Dave 2026-10-28).
 let extendPart = null;
-const isExtended = () => extendPart === partSeq;
+// Dave 2026-12-14 "keep taking photos until I enter the dimensions": every part is open-ended
+// now -- no dims pop-up at photo 6; shoot as many as needed (eBay max 24), the LAST photo is
+// the part-ID label, then "Finish part -> dimensions". Photos 7+ still carry '-x'.
+const OPEN_ENDED = true;
+const isExtended = () => OPEN_ENDED || extendPart === partSeq;
 
 function flashShotNumber(){
   // cycles 1,2,3,4,5,6,1,2... -- or keeps counting 7, 8, 9... on a "More photos" part
@@ -755,6 +759,13 @@ function getScreenAngle(){
 function capturePhoto(){
   const video = document.getElementById('video');
   if(!video.videoWidth) { toast('Camera not ready yet', true); return; }
+  // eBay takes 24 photos per listing (2026-12-14)
+  const inPart = queue.filter(q => q.part === partSeq).length;
+  if(inPart >= 24 && !retakeSlots.length){
+    toast('24 photos is eBay\'s max — tap "Finish part → dimensions"', true);
+    return;
+  }
+  if(inPart === 23) setTimeout(() => toast('Photo 24 is the last one eBay takes — make it the label'), 400);
   playShutterSound();
   flashShotNumber();
   // A retake fills the slot freed by deleting a photo (lowest first); decided here, in
