@@ -86,7 +86,16 @@
     top:6px; left:50%; transform:translate(-50%,0);
   }
 
-  .shutter-row{display:flex;align-items:center;justify-content:center;padding:18px 16px;flex-shrink:0;gap:0;height:108px;box-sizing:border-box;}
+  .shutter-row{display:flex;align-items:center;justify-content:center;padding:18px 16px;flex-shrink:0;gap:0;height:108px;box-sizing:border-box;position:relative;}
+  /* "Finish part" beside the shutter so it's on screen without scrolling (Dave 2026-12-14) */
+  .finish-btn{
+    position:absolute;right:16px;top:50%;transform:translateY(-50%);
+    min-width:84px;padding:10px 12px;border-radius:12px;border:2px solid var(--orange);
+    background:#1c1d1f;color:var(--orange);font-family:'IBM Plex Mono',monospace;font-weight:600;
+    font-size:13px;line-height:1.15;text-align:center;cursor:pointer;
+  }
+  .finish-btn:active{transform:translateY(-50%) scale(0.94);}
+  .finish-btn b{display:block;font-size:11px;color:var(--text-dim);font-weight:500;}
   .shutter{
     width:72px;height:72px;border-radius:50%;background:var(--orange);border:4px solid #1c1d1f;
     box-shadow:0 0 0 3px var(--orange-dim);display:flex;align-items:center;justify-content:center;
@@ -446,6 +455,7 @@
     <div class="shutter" id="shutterBtn" onclick="capturePhoto()">
       <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/></svg>
     </div>
+    <div class="finish-btn" id="finishBtn" onclick="toggleMorePhotos()">Finish part<b id="finishCount">→ dims</b></div>
   </div>
 
   <div class="tally">
@@ -479,7 +489,7 @@
 <script>
 const OUTPUT_SIZE = "1600x1600";
 const PADDING = "5%";
-const APP_VERSION = 'v3.17.1';   // bump this when deploying; shown in the header
+const APP_VERSION = 'v3.17.2';   // bump this when deploying; shown in the header
 const APP_DATE = '2026-12-14';   // date of that version -- update it with APP_VERSION
 const PHOTOS_PER_ITEM = 6;   // prompt for dimensions on every 6th shot
 const DRIVE_FOLDER_NAME = "Ford Parts Photos";
@@ -2026,6 +2036,11 @@ async function setKeyPhoto(item){
 }
 
 function updateMoreBtn(){
+  const fc = document.getElementById('finishCount');
+  if(fc){
+    const n = queue.filter(q => q.part === partSeq).length;
+    fc.textContent = n ? `${n} photo${n === 1 ? '' : 's'} → dims` : '→ dims';
+  }
   const b = document.getElementById('moreBtn');
   if(!b) return;
   b.textContent = isExtended() ? 'Finish part → dimensions' : 'More photos (past 6)';
