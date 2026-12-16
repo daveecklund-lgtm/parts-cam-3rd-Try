@@ -52,6 +52,26 @@
   }
   .mode-btn.active{background:var(--orange);border-color:var(--orange);color:#1c1d1f;font-weight:600;}
 
+  /* Source (inventory lot) -- big and always on the camera screen (Dave 2026-12-16) */
+  .src-bar{display:flex;align-items:center;gap:8px;margin:0 16px 10px;flex-shrink:0;
+    background:var(--panel);border:2px solid var(--orange);border-radius:10px;padding:6px 8px 6px 12px;}
+  .src-bar.empty{border-color:var(--error);}
+  .src-bar .lbl{font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--text-dim);
+    letter-spacing:0.06em;writing-mode:vertical-rl;transform:rotate(180deg);}
+  .src-bar select{flex:1;min-width:0;appearance:none;-webkit-appearance:none;background:transparent;border:none;
+    color:var(--orange);font-family:'Oswald',sans-serif;font-weight:600;font-size:26px;letter-spacing:0.03em;
+    text-transform:uppercase;padding:2px 22px 2px 0;margin:0;cursor:pointer;
+    background-image:linear-gradient(45deg,transparent 50%,var(--orange) 50%),linear-gradient(135deg,var(--orange) 50%,transparent 50%);
+    background-position:calc(100% - 10px) 55%,calc(100% - 4px) 55%;background-size:6px 6px;background-repeat:no-repeat;}
+  .src-bar.empty select{color:var(--error);}
+  .src-bar select:focus{outline:none;}
+  .src-bar input{flex:1;min-width:0;background:var(--panel-alt);border:1px solid var(--orange);border-radius:6px;
+    color:var(--text);font-family:'Oswald',sans-serif;font-size:22px;text-transform:uppercase;padding:4px 8px;margin:0;}
+  .src-bar input:focus{outline:none;}
+  .src-bar .src-btn{flex-shrink:0;background:var(--panel-alt);border:1px solid var(--line);border-radius:8px;
+    color:var(--text);font-size:13px;padding:8px 10px;cursor:pointer;font-family:'Inter',sans-serif;}
+  .src-bar .src-btn.ok{background:var(--orange);border-color:var(--orange);color:#1c1d1f;font-weight:600;}
+
   .drive-pill{
     font-family:'IBM Plex Mono',monospace;font-size:10.5px;padding:5px 10px;border-radius:20px;
     display:flex;align-items:center;gap:6px;cursor:pointer;border:1px solid var(--line);background:var(--panel);
@@ -438,6 +458,16 @@
     <a class="mode-btn" href="parts-cam-locations.html#manifest">Manifest</a>
   </div>
 
+  <!-- Source = the inventory lot (Parts col J / custom label "<shelf> <SOURCE>"). Stays set
+       across parts; rides on each part's tag-photo name as -s<SOURCE>. -->
+  <div class="src-bar" id="srcBar">
+    <span class="lbl">SOURCE</span>
+    <select id="srcSelect" aria-label="Source"></select>
+    <input type="text" id="srcInput" style="display:none" placeholder="TYPE SOURCE" maxlength="40"
+           autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="done">
+    <button type="button" class="src-btn" id="srcEditBtn">&#9998; Edit</button>
+  </div>
+
   <div class="viewfinder-wrap">
     <div class="viewfinder-square" id="vfSquare">
       <video id="video" autoplay playsinline muted></video>
@@ -489,8 +519,8 @@
 <script>
 const OUTPUT_SIZE = "1600x1600";
 const PADDING = "5%";
-const APP_VERSION = 'v3.17.2';   // bump this when deploying; shown in the header
-const APP_DATE = '2026-12-14';   // date of that version -- update it with APP_VERSION
+const APP_VERSION = 'v3.18.0';   // bump this when deploying; shown in the header
+const APP_DATE = '2026-12-16';   // date of that version -- update it with APP_VERSION
 const PHOTOS_PER_ITEM = 6;   // prompt for dimensions on every 6th shot
 const DRIVE_FOLDER_NAME = "Ford Parts Photos";
 
@@ -1473,7 +1503,7 @@ const PHOTO_NAME_MAX = 190;
 
 // Returns true if the condition note went on the name (false = caller must sidecar it).
 async function renameWithDims(L, W, H, wt, loc, qty, pn, note){
-  // Encode as a suffix: ford-part-<shot>-<epoch>-<L>x<W>x<H>x<lb>[-qN][-uN][-cXX][-pPN][-nNOTE][-SHELF].jpg
+  // Encode as a suffix: ford-part-<shot>-<epoch>-<L>x<W>x<H>x<lb>[-qN][-uN][-cXX][-pPN][-nNOTE][-sSOURCE][-SHELF].jpg
   // parse_ts/parse_seq on the desktop both use re.search, so the extra suffix is
   // invisible to photo grouping -- the numbers just ride along on the item's own photo.
   const base = stripDims(lastUpload.name).replace(/\.jpg$/i, '');
@@ -1481,7 +1511,10 @@ async function renameWithDims(L, W, H, wt, loc, qty, pn, note){
   const u = unitQty > 1 ? `-u${unitQty}` : '';      // pieces per package ("Set of N"); 1 writes nothing
   const c = condCode ? `-c${condCode}` : '';        // New is the default and writes nothing
   const p = pn ? `-p${pn}` : '';                    // already encodePN'd
-  const build = n => `${base}-${L}x${W}x${H}x${wt}${q}${u}${c}${p}${n}${loc ? '-' + loc : ''}.jpg`;
+  // Source (Dave 2026-12-16): the lot this part came from, encoded like the note (lowercase 's'
+  // can never start a shelf, which encodeLoc always uppercases). Blank writes nothing.
+  const src = currentSource() ? `-s${encodeNote(currentSource())}` : '';
+  const build = n => `${base}-${L}x${W}x${H}x${wt}${q}${u}${c}${p}${n}${src}${loc ? '-' + loc : ''}.jpg`;
   const withNote = note ? build('-n' + encodeNote(note)) : '';
   const noteOnName = !!note && withNote.length <= PHOTO_NAME_MAX;
   const newName = noteOnName ? withNote : build('');
@@ -1614,7 +1647,10 @@ function editLastItem(){
     document.getElementById('condDesc').value = decodeNote(m[9]);
     syncIncomplete();
     document.getElementById('dimPN').value = decodePN(m[8]);   // kept on re-save, not wiped
-    document.getElementById('dimLoc').value = (m[10] || '').replace(/~/g, '/');
+    document.getElementById('dimLoc').value = (m[11] || '').replace(/~/g, '/');
+    // the part keeps the source it was saved with; re-saving writes the bar's source, so
+    // put that part's source back in the bar while editing it
+    if(m[10]) setSource(decodeNote(m[10]));
     toast('Editing the last item -- change anything and save again');
   }else{
     DIM_FIELDS.forEach(id => document.getElementById(id).value = '');
@@ -1683,6 +1719,7 @@ async function saveDims(btn){
     try{
       const noteOnName = await renameWithDims(L, W, H, wtCode, loc, onHandQty, pnEnc, note);
       how = loc ? `on photo name, shelf ${loc.replace(/~/g, '/')}` : 'on photo name';
+      if(currentSource()) how += `, source ${currentSource()}`;
       if(pnTyped) how += `, PN ${pnTyped}`;
       if(noteOnName) how += ' + note';
       else if(note) await sidecarNote();         // too long to fit on the name
@@ -1694,6 +1731,7 @@ async function saveDims(btn){
                          location: loc ? loc.replace(/~/g, '/') : '', units_on_hand: onHandQty,
                          pack_qty: unitQty,
                          condition_code: condCode,
+                         inventory_source: currentSource(),
                          captured_ms: Date.now(), source:'parts-cam' });
       how = 'as separate record';
       // Same fallback for the part number: its own sidecar. Best-effort -- never lose
@@ -1709,7 +1747,8 @@ async function saveDims(btn){
                   (unitQty > 1 ? `  set of ${unitQty}` : '') +
                   (onHandQty > 1 ? `  x${onHandQty}` : '') +
                   (loc ? `  @ ${loc.replace(/~/g, '/')}` : '') +
-                  (pnTyped ? `  PN ${pnTyped}` : '');
+                  (pnTyped ? `  PN ${pnTyped}` : '') +
+                  (currentSource() ? `  [${currentSource()}]` : '');
     ['dimL','dimW','dimH','dimWt'].forEach(i => document.getElementById(i).value = '');
     document.getElementById('dimPN').value = '';
     document.getElementById('dimsPanel').style.display = 'none';
@@ -1732,8 +1771,8 @@ async function saveDims(btn){
 // No /i flag: the qty marker is strictly lowercase 'q' so it can never be confused
 // with an uppercase shelf code such as Q5.
 // Groups: 1-4 dims, 5 qty on hand, 6 unit qty (set of), 7 condition, 8 typed part number,
-// 9 condition note, 10 shelf.
-const DIMS_RE = /-(\d+)x(\d+)x(\d+)x(o?\d+)(?:-q(\d+))?(?:-u(\d+))?(?:-c(no|ru|us|fp))?(?:-p([A-Z0-9_]+))?(?:-n([A-Za-z0-9_~]+))?(?:-([A-Za-z0-9 ._~\-]+))?\.(?:jpe?g|JPE?G)$/;
+// 9 condition note, 10 source (v3.18), 11 shelf.
+const DIMS_RE = /-(\d+)x(\d+)x(\d+)x(o?\d+)(?:-q(\d+))?(?:-u(\d+))?(?:-c(no|ru|us|fp))?(?:-p([A-Z0-9_]+))?(?:-n([A-Za-z0-9_~]+))?(?:-s([A-Za-z0-9_~]+))?(?:-([A-Za-z0-9 ._~\-]+))?\.(?:jpe?g|JPE?G)$/;
 
 function encodeNote(raw){
   // The condition note rides in the name as -n<NOTE>: letters and digits as-is, space as '_',
@@ -1821,7 +1860,7 @@ async function loadPendingLocations(){
   try{ files = await driveList(); }
   catch(e){ list.innerHTML = `<div class="loc-empty">Could not read Drive: ${e.message}</div>`; return; }
 
-  let pending = files.filter(f => { const m = DIMS_RE.exec(f.name); return m && !m[10]; });
+  let pending = files.filter(f => { const m = DIMS_RE.exec(f.name); return m && !m[11]; });
   const total = pending.length;
   pending = pending.slice(0, LOC_MAX_ROWS);   // newest first; cap so the tab cannot be OOM-killed
   if(!pending.length){
@@ -2290,8 +2329,130 @@ async function downloadReady(){
   });
 }
 
+// ---------- source (inventory lot) ----------
+// Dave 2026-12-16 "add source in the phone app, prominent on the viewfinder screen, with
+// dropdown from desktop and editable". The list comes from Part Blaster: deploy_phone.py
+// publishes sources.json next to this page (recent + most-used first). Sources typed here are
+// kept on the phone too. The chosen source stays set across parts until changed, and rides on
+// each part's tag-photo name as -s<SOURCE> (encodeNote form), which the desktop puts in
+// Parts col J and the custom label. Blank = nothing written (the desktop's Source box applies).
+const SRC_KEY = 'partsCamSource';
+const SRC_TYPED_KEY = 'partsCamSourcesTyped';
+const SRC_DESK_KEY = 'partsCamSourcesDesk';
+const SRC_BUILTIN = ['CHINA GROVE', 'CORSICANA', 'FORD', 'FORCEY2', 'ACE3', 'FREEPORT', 'IL2',
+                     'GOVPLANETNV', 'PENSACOLA'];
+
+function normSource(raw){
+  // same characters the desktop keeps in the custom label (ebay_trading.source_token)
+  return String(raw || '').toUpperCase().replace(/[^A-Z0-9 &._\/\-+#,]/g, '')
+    .replace(/\s+/g, ' ').trim().slice(0, 40);
+}
+function lsList(key){
+  try{ const v = JSON.parse(localStorage.getItem(key) || '[]'); return Array.isArray(v) ? v : []; }
+  catch(e){ return []; }
+}
+function currentSource(){
+  try{ return normSource(localStorage.getItem(SRC_KEY) || ''); }catch(e){ return ''; }
+}
+function allSources(){
+  const out = [], seen = new Set();
+  const add = v => { v = normSource(v); if(v && !seen.has(v)){ seen.add(v); out.push(v); } };
+  add(currentSource());
+  lsList(SRC_TYPED_KEY).forEach(add);      // typed on this phone, newest first
+  lsList(SRC_DESK_KEY).forEach(add);       // from Part Blaster (sources.json)
+  SRC_BUILTIN.forEach(add);
+  return out;
+}
+function renderSources(){
+  const sel = document.getElementById('srcSelect');
+  if(!sel) return;
+  const cur = currentSource();
+  sel.innerHTML = '';
+  const opt = (v, t) => { const o = document.createElement('option'); o.value = v; o.textContent = t; sel.appendChild(o); };
+  opt('', '— PICK SOURCE —');
+  allSources().forEach(v => opt(v, v));
+  opt('__new__', '+ NEW SOURCE…');
+  sel.value = cur;
+  document.getElementById('srcBar').classList.toggle('empty', !cur);
+}
+function setSource(raw){
+  const v = normSource(raw);
+  try{
+    localStorage.setItem(SRC_KEY, v);
+    if(v){
+      const typed = lsList(SRC_TYPED_KEY).filter(x => normSource(x) !== v);
+      if(!lsList(SRC_DESK_KEY).map(normSource).includes(v)) typed.unshift(v);   // remember new ones
+      localStorage.setItem(SRC_TYPED_KEY, JSON.stringify(typed.slice(0, 30)));
+    }
+  }catch(e){}
+  renderSources();
+}
+function openSourceEditor(prefill){
+  const inp = document.getElementById('srcInput');
+  document.getElementById('srcSelect').style.display = 'none';
+  inp.style.display = 'block';
+  inp.value = prefill;
+  const b = document.getElementById('srcEditBtn');
+  b.textContent = 'OK'; b.classList.add('ok');
+  inp.focus();
+  try{ inp.setSelectionRange(0, inp.value.length); }catch(e){}
+}
+function closeSourceEditor(save){
+  const inp = document.getElementById('srcInput');
+  if(inp.style.display === 'none') return;
+  inp.style.display = 'none';
+  document.getElementById('srcSelect').style.display = '';
+  const b = document.getElementById('srcEditBtn');
+  b.innerHTML = '&#9998; Edit'; b.classList.remove('ok');
+  if(save){
+    const v = normSource(inp.value);
+    if(v || inp.value.trim() === '') setSource(v);
+    if(v) toast(`Source: ${v}`);
+  }else{
+    renderSources();
+  }
+  inp.blur();
+}
+async function loadDesktopSources(){
+  try{
+    const res = await fetchWithTimeout(`sources.json?cb=${Date.now()}`, {cache: 'no-store'}, 15000);
+    if(!res.ok) return;
+    const d = await res.json();
+    const list = (d && Array.isArray(d.sources) ? d.sources : []).map(normSource).filter(Boolean);
+    if(list.length){
+      localStorage.setItem(SRC_DESK_KEY, JSON.stringify(list));
+      if(document.getElementById('srcInput').style.display === 'none') renderSources();
+    }
+  }catch(e){ /* offline / not published yet: the cached + built-in list still works */ }
+}
+function initSource(){
+  const sel = document.getElementById('srcSelect');
+  const inp = document.getElementById('srcInput');
+  const btn = document.getElementById('srcEditBtn');
+  renderSources();
+  sel.addEventListener('change', () => {
+    if(sel.value === '__new__'){ openSourceEditor(''); return; }
+    setSource(sel.value);
+    if(sel.value) toast(`Source: ${sel.value}`);
+    if(typeof reviveCamera === 'function') reviveCamera();   // a picker can stall iOS video
+  });
+  // pointerdown + preventDefault: tapping OK must not blur the box first
+  btn.addEventListener('pointerdown', e => e.preventDefault());
+  btn.addEventListener('click', () => {
+    if(inp.style.display === 'none') openSourceEditor(currentSource());
+    else closeSourceEditor(true);
+  });
+  inp.addEventListener('keydown', e => {
+    if(e.key === 'Enter'){ e.preventDefault(); closeSourceEditor(true); }
+    else if(e.key === 'Escape'){ e.preventDefault(); closeSourceEditor(false); }
+  });
+  inp.addEventListener('blur', () => setTimeout(() => closeSourceEditor(true), 120));
+  loadDesktopSources();
+}
+
 // ---------- init ----------
 window.addEventListener('load', async ()=>{
+  initSource();
   startCamera();
   const cfg = loadBackendConfig();
   backendUrl = cfg.url;
