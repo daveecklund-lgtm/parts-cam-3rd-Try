@@ -60,13 +60,13 @@
     letter-spacing:0.06em;writing-mode:vertical-rl;transform:rotate(180deg);}
   .src-bar select{flex:1;min-width:0;appearance:none;-webkit-appearance:none;background:transparent;border:none;
     color:var(--orange);font-family:'Oswald',sans-serif;font-weight:600;font-size:26px;letter-spacing:0.03em;
-    text-transform:uppercase;padding:2px 22px 2px 0;margin:0;cursor:pointer;
+    padding:2px 22px 2px 0;margin:0;cursor:pointer;
     background-image:linear-gradient(45deg,transparent 50%,var(--orange) 50%),linear-gradient(135deg,var(--orange) 50%,transparent 50%);
     background-position:calc(100% - 10px) 55%,calc(100% - 4px) 55%;background-size:6px 6px;background-repeat:no-repeat;}
   .src-bar.empty select{color:var(--error);}
   .src-bar select:focus{outline:none;}
   .src-bar input{flex:1;min-width:0;background:var(--panel-alt);border:1px solid var(--orange);border-radius:6px;
-    color:var(--text);font-family:'Oswald',sans-serif;font-size:22px;text-transform:uppercase;padding:4px 8px;margin:0;}
+    color:var(--text);font-family:'Oswald',sans-serif;font-size:22px;padding:4px 8px;margin:0;}
   .src-bar input:focus{outline:none;}
   .src-bar .src-btn{flex-shrink:0;background:var(--panel-alt);border:1px solid var(--line);border-radius:8px;
     color:var(--text);font-size:13px;padding:8px 10px;cursor:pointer;font-family:'Inter',sans-serif;}
@@ -463,8 +463,8 @@
   <div class="src-bar" id="srcBar">
     <span class="lbl">SOURCE</span>
     <select id="srcSelect" aria-label="Source"></select>
-    <input type="text" id="srcInput" style="display:none" placeholder="TYPE SOURCE" maxlength="40"
-           autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="done">
+    <input type="text" id="srcInput" style="display:none" placeholder="Type source" maxlength="40"
+           autocapitalize="words" autocorrect="off" spellcheck="false" enterkeyhint="done">
     <button type="button" class="src-btn" id="srcEditBtn">&#9998; Edit</button>
   </div>
 
@@ -519,7 +519,7 @@
 <script>
 const OUTPUT_SIZE = "1600x1600";
 const PADDING = "5%";
-const APP_VERSION = 'v3.18.0';   // bump this when deploying; shown in the header
+const APP_VERSION = 'v3.18.1';   // bump this when deploying; shown in the header
 const APP_DATE = '2026-12-16';   // date of that version -- update it with APP_VERSION
 const PHOTOS_PER_ITEM = 6;   // prompt for dimensions on every 6th shot
 const DRIVE_FOLDER_NAME = "Ford Parts Photos";
@@ -2339,13 +2339,19 @@ async function downloadReady(){
 const SRC_KEY = 'partsCamSource';
 const SRC_TYPED_KEY = 'partsCamSourcesTyped';
 const SRC_DESK_KEY = 'partsCamSourcesDesk';
-const SRC_BUILTIN = ['CHINA GROVE', 'CORSICANA', 'FORD', 'FORCEY2', 'ACE3', 'FREEPORT', 'IL2',
-                     'GOVPLANETNV', 'PENSACOLA'];
+const SRC_BUILTIN = ['China Grove', 'Corsicana', 'Ford', 'Forcey2', 'Ace3', 'Freeport', 'IL2',
+                     'GovPlanetNV', 'Pensacola'];
 
 function normSource(raw){
-  // same characters the desktop keeps in the custom label (ebay_trading.source_token)
-  return String(raw || '').toUpperCase().replace(/[^A-Z0-9 &._\/\-+#,]/g, '')
+  // same characters the desktop keeps in the custom label (ebay_trading.label_source).
+  // Casing is KEPT (Dave 2026-12-16 "I do not want all caps"); matching is case-insensitive.
+  return String(raw || '').replace(/[^A-Za-z0-9 &._\/\-+#,]/g, '')
     .replace(/\s+/g, ' ').trim().slice(0, 40);
+}
+function listCasing(v){
+  // a typed 'pensacola' takes the casing Part Blaster's list uses ('Pensacola')
+  const u = v.toUpperCase();
+  return lsList(SRC_DESK_KEY).concat(SRC_BUILTIN).map(normSource).find(x => x.toUpperCase() === u) || v;
 }
 function lsList(key){
   try{ const v = JSON.parse(localStorage.getItem(key) || '[]'); return Array.isArray(v) ? v : []; }
@@ -2356,7 +2362,7 @@ function currentSource(){
 }
 function allSources(){
   const out = [], seen = new Set();
-  const add = v => { v = normSource(v); if(v && !seen.has(v)){ seen.add(v); out.push(v); } };
+  const add = v => { v = normSource(v); if(v && !seen.has(v.toUpperCase())){ seen.add(v.toUpperCase()); out.push(v); } };
   add(currentSource());
   lsList(SRC_TYPED_KEY).forEach(add);      // typed on this phone, newest first
   lsList(SRC_DESK_KEY).forEach(add);       // from Part Blaster (sources.json)
@@ -2372,16 +2378,19 @@ function renderSources(){
   opt('', '— PICK SOURCE —');
   allSources().forEach(v => opt(v, v));
   opt('__new__', '+ NEW SOURCE…');
-  sel.value = cur;
+  sel.value = [...sel.options].some(o => o.value === cur) ? cur
+    : ([...sel.options].find(o => o.value.toUpperCase() === cur.toUpperCase()) || {}).value || '';
   document.getElementById('srcBar').classList.toggle('empty', !cur);
 }
 function setSource(raw){
-  const v = normSource(raw);
+  let v = normSource(raw);
+  if(v) v = listCasing(v);
   try{
     localStorage.setItem(SRC_KEY, v);
     if(v){
-      const typed = lsList(SRC_TYPED_KEY).filter(x => normSource(x) !== v);
-      if(!lsList(SRC_DESK_KEY).map(normSource).includes(v)) typed.unshift(v);   // remember new ones
+      const U = v.toUpperCase();
+      const typed = lsList(SRC_TYPED_KEY).filter(x => normSource(x).toUpperCase() !== U);
+      if(!lsList(SRC_DESK_KEY).map(x => normSource(x).toUpperCase()).includes(U)) typed.unshift(v);   // remember new ones
       localStorage.setItem(SRC_TYPED_KEY, JSON.stringify(typed.slice(0, 30)));
     }
   }catch(e){}
@@ -2407,7 +2416,7 @@ function closeSourceEditor(save){
   if(save){
     const v = normSource(inp.value);
     if(v || inp.value.trim() === '') setSource(v);
-    if(v) toast(`Source: ${v}`);
+    if(v) toast(`Source: ${currentSource()}`);
   }else{
     renderSources();
   }
@@ -2421,7 +2430,10 @@ async function loadDesktopSources(){
     const list = (d && Array.isArray(d.sources) ? d.sources : []).map(normSource).filter(Boolean);
     if(list.length){
       localStorage.setItem(SRC_DESK_KEY, JSON.stringify(list));
-      if(document.getElementById('srcInput').style.display === 'none') renderSources();
+      if(document.getElementById('srcInput').style.display === 'none'){
+        if(currentSource()) setSource(currentSource());   // v3.18.0's 'PENSACOLA' -> 'Pensacola'
+        else renderSources();
+      }
     }
   }catch(e){ /* offline / not published yet: the cached + built-in list still works */ }
 }
