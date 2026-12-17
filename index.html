@@ -519,8 +519,8 @@
 <script>
 const OUTPUT_SIZE = "1600x1600";
 const PADDING = "5%";
-const APP_VERSION = 'v3.18.1';   // bump this when deploying; shown in the header
-const APP_DATE = '2026-12-16';   // date of that version -- update it with APP_VERSION
+const APP_VERSION = 'v3.18.2';   // bump this when deploying; shown in the header
+const APP_DATE = '2026-12-17';   // date of that version -- update it with APP_VERSION
 const PHOTOS_PER_ITEM = 6;   // prompt for dimensions on every 6th shot
 const DRIVE_FOLDER_NAME = "Ford Parts Photos";
 
@@ -1185,11 +1185,24 @@ const DIMS_ADVANCE_MS = 600;    // pause this long and focus jumps to the next b
 const NUM_FIELDS = ['dimL', 'dimW', 'dimH', 'dimWt'];   // shelf is deliberately excluded
 const DIM_FIELDS = ['dimL', 'dimW', 'dimH', 'dimWt', 'dimLoc'];
 let dimsAdvanceTimer = null;
+// Which part the dims form currently holds typed values for (Dave 2026-12-17: "if i decide to
+// take more photos, it wipes out the dims and weight and qty"). "Take more photos first" hides
+// the form; coming back for the SAME part keeps what was typed. A saved part or New Part bumps
+// partSeq, so the next part still starts blank.
+let dimsDraftPart = null;
 
 function openDimsForEntry(){
   const el = document.getElementById('dimsPanel');
   el.style.display = 'block';
   document.getElementById('dimsLast').textContent = lastDimsMsg;
+  if(dimsDraftPart === partSeq){
+    // same part, back from shooting more: keep dims / weight / qty / set / condition / note / PN
+    const first = document.getElementById('dimL');
+    first.focus();
+    toast('Kept what you typed for this part');
+    return;
+  }
+  dimsDraftPart = partSeq;
   DIM_FIELDS.forEach(id => document.getElementById(id).value = '');
   const pnEl = document.getElementById('dimPN'); if(pnEl) pnEl.value = '';
   setQty(1);                                   // default: nothing to touch for a single unit
@@ -1632,6 +1645,7 @@ function setUnit(v){
 
 function editLastItem(){
   if(!lastUpload){ toast('Nothing logged yet on this phone', true); return; }
+  dimsDraftPart = null;        // the form now holds the LAST saved part, not this one's draft
   const m = DIMS_RE.exec(lastUpload.name);
   document.getElementById('dimsPanel').style.display = 'block';
   if(m){
