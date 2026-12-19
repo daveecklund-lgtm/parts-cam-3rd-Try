@@ -1,0 +1,2623 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Parts Cam TEST</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#1c1d1f;
+    --panel:#26282b;
+    --panel-alt:#2f3134;
+    --orange:#ff6a1a;
+    --orange-dim:#b8481a;
+    --blue:#4e88b4;
+    --text:#edebe6;
+    --text-dim:#8d9096;
+    --success:#5fae6e;
+    --error:#d9564b;
+    --line:#3a3c3f;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font-family:'Inter',sans-serif;min-height:100%;overscroll-behavior:none;}
+  #app{
+    display:flex; flex-direction:column;
+    min-height:100vh;      /* grow rather than squeeze */
+    max-width:520px; margin:0 auto; position:relative;
+  }
+
+  header{
+    display:flex;align-items:center;justify-content:space-between;
+    padding:14px 16px 10px;flex-shrink:0;
+  }
+  .brand{display:flex;align-items:baseline;gap:8px;}
+  .brand .mark{width:10px;height:10px;background:var(--orange);border-radius:2px;transform:rotate(45deg);}
+  .brand h1{font-family:'Oswald',sans-serif;font-size:19px;letter-spacing:0.04em;font-weight:600;margin:0;text-transform:uppercase;}
+  .brand small{font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--text-dim);letter-spacing:0.05em;}
+  .ver{
+    font-family:'IBM Plex Mono',monospace;font-size:9.5px;color:var(--text-dim);
+    border:1px solid var(--line);border-radius:4px;padding:1px 5px;margin-left:7px;
+    letter-spacing:0.04em;vertical-align:middle;white-space:nowrap;cursor:pointer;
+  }
+  .ver.stale{color:#1c1d1f;background:var(--orange);border-color:var(--orange);}
+
+  .mode-seg{display:flex;gap:8px;margin:0 16px 10px;flex-shrink:0;}
+  .mode-btn{
+    flex:1;font-family:'IBM Plex Mono',monospace;font-size:11px;letter-spacing:0.05em;
+    text-transform:uppercase;padding:8px 6px;border-radius:8px;cursor:pointer;
+    background:var(--panel);border:1px solid var(--line);color:var(--text-dim);
+    text-align:center;text-decoration:none;display:block;
+  }
+  .mode-btn.active{background:var(--orange);border-color:var(--orange);color:#1c1d1f;font-weight:600;}
+
+  /* Source (inventory lot) -- big and always on the camera screen (Dave 2026-12-16) */
+  .src-bar{display:flex;align-items:center;gap:8px;margin:0 16px 10px;flex-shrink:0;
+    background:var(--panel);border:2px solid var(--orange);border-radius:10px;padding:6px 8px 6px 12px;}
+  .src-bar.empty{border-color:var(--error);}
+  .src-bar .lbl{font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--text-dim);
+    letter-spacing:0.06em;writing-mode:vertical-rl;transform:rotate(180deg);}
+  .src-bar select{flex:1;min-width:0;appearance:none;-webkit-appearance:none;background:transparent;border:none;
+    color:var(--orange);font-family:'Oswald',sans-serif;font-weight:600;font-size:26px;letter-spacing:0.03em;
+    padding:2px 22px 2px 0;margin:0;cursor:pointer;
+    background-image:linear-gradient(45deg,transparent 50%,var(--orange) 50%),linear-gradient(135deg,var(--orange) 50%,transparent 50%);
+    background-position:calc(100% - 10px) 55%,calc(100% - 4px) 55%;background-size:6px 6px;background-repeat:no-repeat;}
+  .src-bar.empty select{color:var(--error);}
+  .src-bar select:focus{outline:none;}
+  .src-bar input{flex:1;min-width:0;background:var(--panel-alt);border:1px solid var(--orange);border-radius:6px;
+    color:var(--text);font-family:'Oswald',sans-serif;font-size:22px;padding:4px 8px;margin:0;}
+  .src-bar input:focus{outline:none;}
+  .src-bar .src-btn{flex-shrink:0;background:var(--panel-alt);border:1px solid var(--line);border-radius:8px;
+    color:var(--text);font-size:13px;padding:8px 10px;cursor:pointer;font-family:'Inter',sans-serif;}
+  .src-bar .src-btn.ok{background:var(--orange);border-color:var(--orange);color:#1c1d1f;font-weight:600;}
+
+  .drive-pill{
+    font-family:'IBM Plex Mono',monospace;font-size:10.5px;padding:5px 10px;border-radius:20px;
+    display:flex;align-items:center;gap:6px;cursor:pointer;border:1px solid var(--line);background:var(--panel);
+    color:var(--text-dim); white-space:nowrap;
+  }
+  .drive-pill .dot{width:7px;height:7px;border-radius:50%;background:var(--text-dim);}
+  .drive-pill.on{color:var(--success);border-color:rgba(95,174,110,0.4);}
+  .drive-pill.on .dot{background:var(--success);}
+
+  .viewfinder-wrap{
+    flex:0 0 auto; position:relative; margin:0 16px; height:360px;
+    display:flex; align-items:center; justify-content:center;
+  }
+  .viewfinder-square{
+    position:relative; overflow:hidden; border-radius:14px; background:#000;
+    width:360px; max-width:100%; aspect-ratio:1 / 1;
+    flex-shrink:0;
+  }
+  video{width:100%;height:100%;object-fit:cover;display:block;}
+  .brackets{position:absolute;inset:14px;pointer-events:none;}
+  .brackets span{position:absolute;width:26px;height:26px;border:2.5px solid var(--orange);opacity:0.85;}
+  .brackets .tl{top:0;left:0;border-right:none;border-bottom:none;}
+  .brackets .tr{top:0;right:0;border-left:none;border-bottom:none;}
+  .brackets .bl{bottom:0;left:0;border-right:none;border-top:none;}
+  .brackets .br{bottom:0;right:0;border-left:none;border-top:none;}
+  .cam-error{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;text-align:center;color:var(--text-dim);font-size:13px;}
+  .top-indicator{
+    position:absolute; z-index:14;
+    background:var(--orange); color:#1c1d1f; font-family:'IBM Plex Mono',monospace; font-weight:600;
+    font-size:10px; letter-spacing:0.05em; padding:2px 8px 3px; border-radius:4px;
+    box-shadow:0 1px 4px rgba(0,0,0,0.4);
+    top:6px; left:50%; transform:translate(-50%,0);
+  }
+
+  .shutter-row{display:flex;align-items:center;justify-content:center;padding:18px 16px;flex-shrink:0;gap:0;height:108px;box-sizing:border-box;position:relative;}
+  /* "Finish part" beside the shutter so it's on screen without scrolling (Dave 2026-12-14) */
+  .finish-btn{
+    position:absolute;right:16px;top:50%;transform:translateY(-50%);
+    min-width:84px;padding:10px 12px;border-radius:12px;border:2px solid var(--orange);
+    background:#1c1d1f;color:var(--orange);font-family:'IBM Plex Mono',monospace;font-weight:600;
+    font-size:13px;line-height:1.15;text-align:center;cursor:pointer;
+  }
+  .finish-btn:active{transform:translateY(-50%) scale(0.94);}
+  .finish-btn b{display:block;font-size:11px;color:var(--text-dim);font-weight:500;}
+  .shutter{
+    width:72px;height:72px;border-radius:50%;background:var(--orange);border:4px solid #1c1d1f;
+    box-shadow:0 0 0 3px var(--orange-dim);display:flex;align-items:center;justify-content:center;
+    cursor:pointer;transition:transform 0.08s ease;
+  }
+  .shutter:active{transform:scale(0.92);}
+  .shutter svg{width:26px;height:26px;fill:#1c1d1f;}
+
+  .tally{
+    display:flex;justify-content:space-between;align-items:center;
+    margin:0 16px;padding:8px 12px;background:var(--panel);border:1px solid var(--line);border-radius:8px;flex-shrink:0;
+  }
+  .tally .grp{display:flex;gap:14px;}
+  .tally .item{font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--text-dim);display:flex;align-items:center;gap:5px;}
+  .tally .item b{color:var(--text);font-size:13px;}
+  .tally .item.queued b{color:var(--text);}
+  .tally .item.uploaded b{color:var(--success);}
+  .tally .item.error b{color:var(--error);}
+  .new-part-btn{
+    font-family:'IBM Plex Mono',monospace; font-size:10.5px; color:var(--orange); border:1px solid var(--orange-dim);
+    padding:4px 9px; border-radius:6px; cursor:pointer; white-space:nowrap; flex-shrink:0;
+  }
+
+  .strip{display:flex;gap:8px;overflow-x:auto;padding:10px 16px;flex-shrink:0;min-height:78px;box-sizing:border-box;}
+  .thumb{position:relative;width:58px;height:58px;border-radius:8px;overflow:hidden;flex-shrink:0;background:var(--panel-alt);border:1px solid var(--line);}
+  .thumb.uploaded{border:2px solid #5fae6e;}   /* fully uploaded -> green frame */
+  .thumb img{width:100%;height:100%;object-fit:cover;}
+  .thumb .badge{
+    position:absolute;bottom:0;left:0;right:0;font-family:'IBM Plex Mono',monospace;font-size:8px;text-align:center;
+    padding:2px 0;letter-spacing:0.03em;text-transform:uppercase;
+  }
+  .badge.queued{background:rgba(0,0,0,0.7);color:var(--text-dim);}
+  .badge.processing{background:rgba(78,136,180,0.85);color:#fff;}
+  .badge.ready{background:rgba(255,106,26,0.85);color:#1c1d1f;}
+  .badge.uploaded{background:rgba(95,174,110,0.9);color:#0e2413;}
+  .badge.error{background:rgba(217,86,75,0.9);color:#fff;}
+  .del-btn{
+    position:absolute; top:2px; right:2px; width:18px; height:18px; border-radius:50%;
+    background:rgba(0,0,0,0.75); color:#fff; font-size:14px; line-height:18px; text-align:center;
+    font-family:'Inter',sans-serif; font-weight:600; cursor:pointer; z-index:3;
+  }
+  /* photo position (1..6) in the top-left; the tape-tag shot is orange and stays last */
+  .thumb .num{
+    position:absolute; top:2px; left:2px; min-width:15px; height:15px; padding:0 3px; box-sizing:border-box;
+    border-radius:8px; background:rgba(0,0,0,0.75); color:#fff; z-index:2; pointer-events:none;
+    font:600 10px/15px 'IBM Plex Mono',monospace; text-align:center;
+  }
+  .thumb.tag .num{background:var(--orange);color:#1c1d1f;}
+  /* double-tapped KEY photo (the one the desktop reads for part info) */
+  .thumb.key{border:2px solid #ffd23f;}
+  .thumb .star{position:absolute;bottom:1px;left:3px;z-index:2;pointer-events:none;
+    color:#ffd23f;font-size:15px;line-height:1;text-shadow:0 0 3px #000;}
+  .thumb.oldpart{opacity:0.55;}
+  /* press-and-hold then drag to reorder: no iOS image callout / text selection */
+  .thumb{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;}
+  .thumb img{pointer-events:none;-webkit-user-drag:none;}
+  .thumb.dragging{opacity:0.3;border:2px dashed var(--orange);}
+  .drag-ghost{
+    position:fixed; z-index:200; width:58px; height:58px; border-radius:8px; overflow:hidden;
+    pointer-events:none; border:2px solid var(--orange); box-shadow:0 6px 18px rgba(0,0,0,0.6);
+    transform:translate(-50%,-50%) scale(1.15);
+  }
+  .drag-ghost img{width:100%;height:100%;object-fit:cover;}
+
+  footer{padding:10px 16px 16px;flex-shrink:0;display:flex;flex-direction:column;gap:8px;min-height:132px;box-sizing:border-box;}
+  .btn{
+    font-family:'Inter',sans-serif;font-weight:600;font-size:13.5px;padding:12px;border-radius:9px;border:none;
+    cursor:pointer;text-align:center;letter-spacing:0.01em;
+  }
+  .btn-primary{background:var(--orange);color:#1c1d1f;}
+  .btn-primary:disabled{background:var(--panel-alt);color:var(--text-dim);}
+  .btn-secondary{background:transparent;color:var(--text-dim);border:1px solid var(--line);}
+  /* in-page confirm: iOS freezes the camera preview behind native confirm() */
+  .ask-wrap{position:fixed;inset:0;z-index:50;display:none;align-items:center;justify-content:center;
+    background:rgba(0,0,0,0.45);padding:16px;}
+  .ask-wrap.on{display:flex;}
+  .ask-box{width:100%;max-width:340px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px;}
+  .ask-box p{margin:0 0 14px;font-size:15px;line-height:1.4;}
+  /* the photo being deleted, shown big enough to actually recognise */
+  .ask-img{display:none;width:100%;max-height:52vh;object-fit:contain;border-radius:8px;
+    margin:0 0 14px;background:#000;border:1px solid var(--line);}
+  .ask-img.on{display:block;}
+  .ask-box .row{display:flex;gap:8px;}
+  .ask-box .row .btn{flex:1;}
+  .btn-danger{background:#b00020;color:#fff;}
+  .btn-google{background:#fff;color:#333;display:flex;align-items:center;justify-content:center;gap:8px;}
+
+  .setup-panel{
+    position:fixed; top:50%; left:50%; transform:translate(-50%,-50%);
+    width:calc(100% - 32px); max-width:420px;
+    background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:16px;
+    z-index:100; box-shadow:0 8px 32px rgba(0,0,0,0.7);
+  }
+  .setup-panel p{font-size:11.5px;color:var(--text-dim);line-height:1.5;margin:0 0 8px;}
+  .setup-panel input{
+    width:100%;padding:9px 10px;background:var(--panel-alt);border:1px solid var(--line);border-radius:7px;
+    color:var(--text);font-family:'IBM Plex Mono',monospace;font-size:11.5px;margin-bottom:8px;
+  }
+  .link{color:var(--blue);text-decoration:underline;cursor:pointer;}
+
+  .dims-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:10px;}
+  .dims-grid label{display:block;font-size:10.5px;color:var(--text-dim);margin-bottom:3px;letter-spacing:0.03em;}
+  .dims-grid input{
+    width:100%;padding:11px 6px;background:var(--panel-alt);border:1px solid var(--line);border-radius:7px;
+    color:var(--text);font-family:'IBM Plex Mono',monospace;font-size:17px;text-align:center;margin:0;
+  }
+  .dims-grid input:focus{outline:none;border-color:var(--orange);}
+  .dims-last{font-size:11px;color:var(--text-dim);margin:0 0 10px;min-height:14px;}
+  .dictate-btn{width:100%;margin:0 0 8px;font-size:15px;}
+  .dictate-btn.listening{background:var(--orange);color:#1c1d1f;border-color:var(--orange);}
+  .dictate-heard{min-height:14px;margin:0 0 10px;font-family:'IBM Plex Mono',monospace;
+                 font-size:11px;color:var(--text-dim);line-height:1.35;}
+  .dictate-heard.bad{color:var(--error);}
+  .dims-shelf{display:flex;gap:8px;align-items:flex-end;margin-bottom:10px;}
+  .dims-shelf .f{flex:1;}
+  .dims-shelf label{display:block;font-size:10.5px;color:var(--text-dim);margin-bottom:3px;letter-spacing:0.03em;}
+  .dims-shelf input{
+    width:100%;padding:11px 10px;background:var(--panel-alt);border:1px solid var(--line);
+    border-radius:7px;color:var(--text);font-family:'IBM Plex Mono',monospace;
+    font-size:17px;text-align:center;text-transform:uppercase;margin:0;
+  }
+  .dims-shelf input:focus{outline:none;border-color:var(--orange);}
+  .dims-shelf .btn{padding:11px 14px;font-size:12.5px;white-space:nowrap;}
+  .loc-keys{display:flex;gap:6px;margin:0 0 6px;}
+  #locKeys{margin-bottom:6px;}
+  .loc-keys button{
+    flex:1;min-width:0;padding:10px 2px;background:var(--panel-alt);border:1px solid var(--line);
+    border-radius:7px;color:var(--text);font-family:'IBM Plex Mono',monospace;
+    font-size:14px;cursor:pointer;
+  }
+  .loc-keys button:active{border-color:var(--orange);color:var(--orange);}
+  .qty-row{display:flex;align-items:center;gap:10px;margin:0 0 10px;}
+  .qty-row .lbl{font-size:10.5px;color:var(--text-dim);letter-spacing:0.03em;flex:1;}
+  .qty-step{display:flex;align-items:center;gap:0;}
+  .qty-step button{
+    width:44px;padding:9px 0;background:var(--panel-alt);border:1px solid var(--line);
+    color:var(--text);font-family:'IBM Plex Mono',monospace;font-size:18px;cursor:pointer;
+  }
+  .qty-step button:first-child{border-radius:7px 0 0 7px;}
+  .qty-step button:last-child{border-radius:0 7px 7px 0;}
+  .qty-step button:active{border-color:var(--orange);color:var(--orange);}
+  .qty-step .val{
+    min-width:52px;text-align:center;padding:9px 0;background:var(--panel);
+    border-top:1px solid var(--line);border-bottom:1px solid var(--line);
+    font-family:'IBM Plex Mono',monospace;font-size:18px;
+  }
+  .qty-step .val.on{color:var(--orange);}
+  .cond-row{margin:0 0 10px;}
+  .cond-row .lbl{font-size:10.5px;color:var(--text-dim);letter-spacing:0.03em;margin-bottom:4px;}
+  .cond-keys{display:flex;gap:5px;}
+  .cond-keys button{
+    flex:1;padding:9px 0;background:var(--panel-alt);border:1px solid var(--line);
+    border-radius:7px;color:var(--text-dim);font-family:'IBM Plex Mono',monospace;
+    font-size:11px;cursor:pointer;
+  }
+  .cond-keys button.on{background:var(--orange);border-color:var(--orange);color:#1c1d1f;font-weight:600;}
+  .inc-btn{
+    width:100%;margin-top:6px;padding:10px 0;background:var(--panel-alt);border:1px solid var(--line);
+    border-radius:7px;color:var(--text-dim);font-family:'IBM Plex Mono',monospace;font-size:12px;
+    letter-spacing:0.06em;cursor:pointer;
+  }
+  .inc-btn.on{background:var(--error);border-color:var(--error);color:#fff;font-weight:600;}
+  .cond-note{display:none;margin-top:7px;}
+  .cond-note textarea{
+    width:100%;padding:9px 10px;background:var(--panel-alt);border:1px solid var(--line);
+    border-radius:7px;color:var(--text);font-family:'Inter',sans-serif;font-size:13px;
+    resize:none;line-height:1.4;
+  }
+  .cond-note textarea:focus{outline:none;border-color:var(--orange);}
+  .cond-note .hint{font-size:10px;color:var(--text-dim);margin-top:3px;}
+
+  .loc-list{max-height:52vh;overflow-y:auto;margin:0 0 10px;-webkit-overflow-scrolling:touch;}
+  .loc-row{
+    display:flex;align-items:center;gap:10px;padding:8px;border:1px solid var(--line);
+    border-radius:8px;margin-bottom:7px;background:var(--panel-alt);cursor:pointer;
+  }
+  .loc-row:active{border-color:var(--orange);}
+  .loc-row img,.loc-row .noimg{
+    width:96px;height:96px;border-radius:8px;object-fit:cover;flex-shrink:0;background:var(--panel);
+  }
+  .loc-row .noimg{display:flex;align-items:center;justify-content:center;font-size:9px;color:var(--text-dim);}
+  .loc-row .meta{flex:1;min-width:0;}
+  .loc-row .d{font-family:'IBM Plex Mono',monospace;font-size:14px;color:var(--text);}
+  .loc-row .t{font-family:'IBM Plex Mono',monospace;font-size:10.5px;color:var(--text-dim);margin-top:2px;}
+  .loc-row .go{font-size:11px;color:var(--orange);white-space:nowrap;}
+  .loc-empty{font-size:12px;color:var(--text-dim);text-align:center;padding:18px 6px;}
+  .loc-edit{display:flex;gap:6px;align-items:center;flex-shrink:0;}
+  .loc-edit input{
+    width:96px;padding:9px 8px;background:var(--panel);border:1px solid var(--orange);
+    border-radius:6px;color:var(--text);font-family:'IBM Plex Mono',monospace;
+    font-size:15px;text-align:center;text-transform:uppercase;margin:0;
+  }
+  .loc-edit .btn{padding:9px 12px;font-size:12px;}
+
+  .toast{
+    position:absolute;bottom:90px;left:16px;right:16px;background:var(--panel-alt);border:1px solid var(--line);
+    border-radius:8px;padding:9px 12px;font-size:12px;color:var(--text);display:none;z-index:20;
+  }
+  .toast.show{display:block;}
+  /* label-first test: "already in inventory" banner -- stays until tapped or the part is finished */
+  .lf-dup{position:absolute;top:8px;left:16px;right:16px;z-index:30;background:var(--orange);color:#1c1d1f;
+    border-radius:10px;padding:10px 12px;font-family:'Oswald',sans-serif;font-size:18px;font-weight:600;
+    line-height:1.25;text-align:center;box-shadow:0 2px 10px rgba(0,0,0,0.5);white-space:pre-line;cursor:pointer;}
+  .lf-dup small{display:block;font-family:'Inter',sans-serif;font-size:11px;font-weight:500;margin-top:3px;}
+  .toast.error-toast{border-color:rgba(217,86,75,0.5);color:#f2b6b1;}
+
+  .shot-flash{
+    position:absolute; top:50%; left:50%; transform:translate(-50%,-50%) scale(0.7);
+    font-family:'Oswald',sans-serif; font-weight:700; font-size:64px; color:var(--orange);
+    text-shadow:0 0 24px rgba(255,106,26,0.6), 0 2px 8px rgba(0,0,0,0.8);
+    opacity:0; pointer-events:none; z-index:15;
+  }
+  .shot-flash.pop{
+    animation: shotPop 0.55s cubic-bezier(0.2,0.8,0.3,1) forwards;
+  }
+  .shot-flash.small{ font-size:26px; letter-spacing:0.04em; }
+  @keyframes shotPop{
+    0%   { opacity:0; transform:translate(-50%,-50%) scale(0.5); }
+    15%  { opacity:1; transform:translate(-50%,-50%) scale(1.15); }
+    35%  { opacity:1; transform:translate(-50%,-50%) scale(1); }
+    100% { opacity:0; transform:translate(-50%,-50%) scale(1); }
+  }
+
+  ::-webkit-scrollbar{display:none;}
+</style>
+</head>
+<body>
+<div id="app">
+
+  <header>
+    <div class="brand">
+      <div class="mark"></div>
+      <div>
+        <h1>Parts Cam <span style="color:var(--orange)">TEST</span><span class="ver" id="appVer"></span></h1>
+        <small>FORD OEM &middot; LABEL CAPTURE</small>
+      </div>
+    </div>
+    <div class="drive-pill" id="drivePill" onclick="toggleSetup()">
+      <div class="dot"></div>
+      <span id="drivePillText">Drive off</span>
+    </div>
+  </header>
+
+  <div id="setupPanel" class="setup-panel" style="display:none;">
+    <p>Paste in your token server's address and shared secret (from your Render deployment). One-time setup — after this, Drive stays connected permanently.</p>
+    <input type="text" id="backendUrlInput" placeholder="https://your-app.onrender.com" autocapitalize="off" autocorrect="off" spellcheck="false">
+    <input type="text" id="appSecretInput" placeholder="App shared secret" autocapitalize="off" autocorrect="off" spellcheck="false">
+    <button class="btn btn-primary" onclick="saveBackendConfig()" style="width:100%;">Save & Connect Drive</button>
+    <button class="btn btn-secondary" onclick="toggleSetup()" style="width:100%; margin-top:6px;">Cancel</button>
+  </div>
+
+  <div id="locPanel" class="setup-panel" style="display:none;">
+    <p>Parts waiting for a shelf. Tap one to set where it went.</p>
+    <div class="loc-list" id="locList"></div>
+    <button class="btn btn-secondary" onclick="loadPendingLocations()" style="width:100%;margin-bottom:6px;">Refresh list</button>
+    <button class="btn btn-primary" onclick="toggleLocations()" style="width:100%;">Done</button>
+  </div>
+
+  <div id="dimsPanel" class="setup-panel" style="display:none;">
+    <p>Package size and weight for the item you just shot. Saved to Drive with a timestamp
+       Whole inches and whole pounds. Written onto the last photo's name.</p>
+    <button type="button" class="btn btn-secondary dictate-btn" id="dictateBtn"
+            onclick="toggleDictate()" style="display:none;">&#127908; Say the 4 numbers</button>
+    <div class="dictate-heard" id="dictateHeard"></div>
+    <div class="dims-grid">
+      <div><label>LENGTH</label><input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" id="dimL" placeholder="in" autocomplete="off"></div>
+      <div><label>WIDTH</label><input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" id="dimW" placeholder="in" autocomplete="off"></div>
+      <div><label>HEIGHT</label><input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" id="dimH" placeholder="in" autocomplete="off"></div>
+      <div><label>WEIGHT</label><input type="text" inputmode="decimal" maxlength="3" id="dimWt" placeholder="lb / .oz" autocomplete="off"></div>
+    </div>
+    <div class="cond-row">
+      <div class="lbl">CONDITION</div>
+      <div class="cond-keys" id="condKeys">
+        <button type="button" data-c="" class="on">New</button>
+        <button type="button" data-c="no">New oth</button>
+        <button type="button" data-c="ru">Rusty</button>
+        <button type="button" data-c="us">Used</button>
+        <button type="button" data-c="fp">Parts</button>
+      </div>
+      <button type="button" class="inc-btn" id="incBtn">INCOMPLETE</button>
+      <div class="cond-note" id="condNote">
+        <textarea id="condDesc" rows="2" maxlength="1000"
+                  placeholder="Wear / damage notes for the buyer (optional)"></textarea>
+        <div class="hint">Shown on the listing. eBay does not allow this on New.</div>
+      </div>
+    </div>
+    <div class="dims-shelf">
+      <div class="f"><label>SHELF LOCATION (optional)</label>
+        <input type="text" inputmode="numeric" pattern="[0-9]*" id="dimLoc"
+               placeholder="e.g. 55A" autocapitalize="characters" autocorrect="off"
+               spellcheck="false" autocomplete="off"></div>
+    </div>
+    <div class="dims-shelf">
+      <div class="f"><label>PART # (optional — overrides the photo when the tag can't be shot)</label>
+        <input type="text" id="dimPN"
+               placeholder="type the part number" autocapitalize="characters" autocorrect="off"
+               spellcheck="false" autocomplete="off"></div>
+    </div>
+    <div id="locKeys">
+      <div class="loc-keys">
+        <button type="button" data-k="GC">GC</button>
+        <button type="button" data-k="GS">GS</button>
+        <button type="button" data-k="A">A</button>
+        <button type="button" data-k="B">B</button>
+        <button type="button" data-k="C">C</button>
+      </div>
+      <div class="loc-keys">
+        <button type="button" data-k="D">D</button>
+        <button type="button" data-k="E">E</button>
+        <button type="button" data-k="F">F</button>
+        <button type="button" data-k=".">.</button>
+        <button type="button" data-k="SP">␣</button>
+        <button type="button" data-k="KB">⌨</button>
+        <button type="button" data-k="BS">&#9003;</button>
+      </div>
+    </div>
+    <div class="qty-row">
+      <div class="lbl">QTY ON HAND</div>
+      <div class="qty-step" id="qtyStep">
+        <button type="button" data-q="-1">&minus;</button>
+        <div class="val" id="qtyVal">1</div>
+        <button type="button" data-q="1">+</button>
+      </div>
+    </div>
+    <div class="qty-row">
+      <div class="lbl">UNIT QTY (SET OF)</div>
+      <div class="qty-step" id="unitStep">
+        <button type="button" data-q="-1">&minus;</button>
+        <div class="val" id="unitVal">1</div>
+        <button type="button" data-q="1">+</button>
+      </div>
+    </div>
+    <p class="dims-last" id="dimsLast"></p>
+    <button class="btn btn-primary" onclick="saveDims(this)" style="width:100%;">Save dimensions</button>
+    <button class="btn btn-secondary" onclick="skipShelf(this)" style="width:100%;margin-top:6px;">Save without shelf</button>
+    <button class="btn btn-secondary" onclick="morePhotosFromPanel()" style="width:100%; margin-top:6px;">Take more photos first</button>
+    <button class="btn btn-secondary" onclick="toggleDims()" style="width:100%; margin-top:6px;">Cancel</button>
+    <button class="btn btn-secondary" onclick="deleteRetakePhoto6(this)" style="width:100%; margin-top:6px; color:#b00020; border-color:#b00020;">Delete &amp; retake photo 6</button>
+  </div>
+
+  <div class="mode-seg">
+    <span class="mode-btn active">Camera</span>
+    <a class="mode-btn" href="parts-cam-locations.html#locations">Locations</a>
+    <a class="mode-btn" href="parts-cam-locations.html#lookup">Lookup</a>
+    <a class="mode-btn" href="parts-cam-locations.html#manifest">Manifest</a>
+  </div>
+
+  <!-- Source = the inventory lot (Parts col J / custom label "<shelf> <SOURCE>"). Stays set
+       across parts; rides on each part's tag-photo name as -s<SOURCE>. -->
+  <div class="src-bar" id="srcBar">
+    <span class="lbl">SOURCE</span>
+    <select id="srcSelect" aria-label="Source"></select>
+    <input type="text" id="srcInput" style="display:none" placeholder="Type source" maxlength="40"
+           autocapitalize="words" autocorrect="off" spellcheck="false" enterkeyhint="done">
+    <button type="button" class="src-btn" id="srcEditBtn">&#9998; Edit</button>
+  </div>
+
+  <div class="viewfinder-wrap">
+    <div class="viewfinder-square" id="vfSquare">
+      <video id="video" autoplay playsinline muted></video>
+      <div class="brackets">
+        <span class="tl"></span><span class="tr"></span><span class="bl"></span><span class="br"></span>
+      </div>
+      <div class="top-indicator" id="topIndicator">&#9650; TOP</div>
+      <div id="camError" class="cam-error" style="display:none;"></div>
+      <div id="shotFlash" class="shot-flash"></div>
+    </div>
+    <div id="lfDup" class="lf-dup" style="display:none;" onclick="this.style.display='none'"></div>
+    <div id="toast" class="toast"></div>
+  </div>
+
+  <div class="shutter-row">
+    <div class="shutter" id="shutterBtn" onclick="capturePhoto()">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/></svg>
+    </div>
+    <div class="finish-btn" id="finishBtn" onclick="toggleMorePhotos()">Finish part<b id="finishCount">→ dims</b></div>
+  </div>
+
+  <div class="tally">
+    <div class="grp">
+      <div class="item queued">Queued <b id="cQueued">0</b></div>
+      <div class="item"><span style="color:var(--blue)">Processing</span> <b id="cProc">0</b></div>
+      <div class="item uploaded">Done <b id="cDone">0</b></div>
+      <div class="item error">Errors <b id="cErr">0</b></div>
+    </div>
+    <div class="new-part-btn" onclick="newPart()">New Part &#8635;</div>
+  </div>
+
+  <div class="strip" id="strip"></div>
+
+  <footer>
+    <button class="btn btn-google" id="signInBtn" onclick="fetchAccessToken()" style="visibility:hidden;">
+      Reconnect Drive
+    </button>
+    <button class="btn btn-primary" id="uploadAllBtn" onclick="processQueue()" style="visibility:hidden;">Upload All to Drive</button>
+    <button class="btn btn-secondary" id="downloadAllBtn" onclick="downloadReady()" style="visibility:hidden;">Save photos to phone</button>
+    <button class="btn btn-secondary" id="moreBtn" onclick="toggleMorePhotos()">More photos (past 6)</button>
+    <button class="btn btn-secondary" id="dimsBtn" onclick="toggleDims()">Dimensions &amp; weight</button>
+    <button class="btn btn-secondary" id="editLastBtn" onclick="editLastItem()">Edit last item</button>
+    <button class="btn btn-secondary" id="locPendBtn" onclick="toggleLocations()">Assign shelf locations</button>
+    <a class="btn btn-secondary" id="locBtn" href="parts-cam-locations.html"
+       style="display:block;text-decoration:none;">Shelf locations</a>
+  </footer>
+
+</div>
+
+<script>
+const OUTPUT_SIZE = "1600x1600";
+const PADDING = "5%";
+const APP_VERSION = 'v3.19.0';   // bump this when deploying; shown in the header
+const APP_DATE = '2026-12-19';   // date of that version -- update it with APP_VERSION
+const PHOTOS_PER_ITEM = 6;   // prompt for dimensions on every 6th shot
+const DRIVE_FOLDER_NAME = "Ford Parts Photos";
+
+let queue = [];          // {id, status, rawBlob, jpgBlob, thumbUrl}
+let idCounter = (() => {
+  // MUST persist: iOS reloads backgrounded tabs on its own, and an in-memory counter
+  // restarts at 0. Two products then share shot numbers inside one session and the
+  // desktop's grouping interleaves their photos into the wrong listings.
+  try{
+    const v = parseInt(localStorage.getItem('partsCamShotCounter') || '0', 10);
+    return Number.isFinite(v) && v > 0 ? v : 0;
+  }catch(e){ return 0; }
+})();
+function bumpCounter(){
+  const n = ++idCounter;
+  try{ localStorage.setItem('partsCamShotCounter', String(n)); }catch(e){}
+  return n;
+}
+let shotCount = 0;       // cycles 1-5 per part, resets automatically
+// Which part each strip photo belongs to (bumped by clearStrip: New Part / dims saved).
+// Only the CURRENT part's photos can be reordered or retaken into their slot.
+let partSeq = 1;
+// Shot numbers freed by deleting a photo of the current part. The next capture REUSES the
+// lowest one, so a retaken photo 4 sorts back into position 4 on the desktop (which orders
+// an item's photos by shot number).
+let retakeSlots = [];
+let pauseUploads = false;   // held while Drive renames for a reorder are in flight
+let backendUrl = null;
+let appSecret = null;
+let accessToken = null;
+let driveFolderId = null;
+let processing = false;
+let audioCtx = null;
+
+function playShutterSound(){
+  try{
+    if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const t0 = audioCtx.currentTime;
+    // quick two-part click: a short high tick + a lower thunk, like a shutter
+    const osc1 = audioCtx.createOscillator();
+    const gain1 = audioCtx.createGain();
+    osc1.type = 'square'; osc1.frequency.setValueAtTime(1800, t0);
+    gain1.gain.setValueAtTime(0.18, t0);
+    gain1.gain.exponentialRampToValueAtTime(0.001, t0 + 0.035);
+    osc1.connect(gain1).connect(audioCtx.destination);
+    osc1.start(t0); osc1.stop(t0 + 0.04);
+
+    const osc2 = audioCtx.createOscillator();
+    const gain2 = audioCtx.createGain();
+    osc2.type = 'sine'; osc2.frequency.setValueAtTime(220, t0 + 0.03);
+    gain2.gain.setValueAtTime(0.001, t0 + 0.03);
+    gain2.gain.linearRampToValueAtTime(0.15, t0 + 0.035);
+    gain2.gain.exponentialRampToValueAtTime(0.001, t0 + 0.09);
+    osc2.connect(gain2).connect(audioCtx.destination);
+    osc2.start(t0 + 0.03); osc2.stop(t0 + 0.1);
+  }catch(e){ /* audio not available, ignore */ }
+}
+
+// "More photos": the partSeq allowed past 6 photos (null = none). Photos 7+ of that part are
+// named '-x' so the desktop keeps them with it instead of starting a new item at 6, and
+// photo 6 no longer pops the dims panel -- "Finish part" does (Dave 2026-10-28).
+let extendPart = null;
+// Dave 2026-12-14 "keep taking photos until I enter the dimensions": every part is open-ended
+// now -- no dims pop-up at photo 6; shoot as many as needed (eBay max 24), the LAST photo is
+// the part-ID label, then "Finish part -> dimensions". Photos 7+ still carry '-x'.
+const OPEN_ENDED = true;
+const isExtended = () => OPEN_ENDED || extendPart === partSeq;
+
+function flashShotNumber(){
+  // cycles 1,2,3,4,5,6,1,2... -- or keeps counting 7, 8, 9... on a "More photos" part
+  shotCount = isExtended() ? shotCount + 1 : (shotCount % 6) + 1;
+  const el = document.getElementById('shotFlash');
+  el.textContent = shotCount;
+  el.classList.remove('pop','small');
+  // restart animation
+  void el.offsetWidth;
+  el.classList.add('pop');
+}
+
+function toast(msg, isError){
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'toast show' + (isError ? ' error-toast' : '');
+  clearTimeout(window._toastTimer);
+  window._toastTimer = setTimeout(()=>{ t.className='toast'; }, 3200);
+}
+
+// ---------- storage: remember backend config across sessions ----------
+// Tapping the version badge force-reloads from a URL the cache has never seen.
+// GitHub Pages sends Cache-Control: max-age=600, so a plain refresh can serve a stale
+// copy for up to ten minutes -- a fresh query string sidesteps that entirely.
+function forceUpdate(){
+  location.replace(location.pathname + '?v=' + Date.now());
+}
+
+const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+function verLabel(){
+  // 'v3.17.1 · Dec 14 2026' -- built from the parts so no time zone can shift the day
+  const [y, mo, d] = APP_DATE.split('-').map(Number);
+  return `${APP_VERSION} · ${MONTHS[mo - 1]} ${d} ${y}`;
+}
+(function showVersion(){
+  const el = document.getElementById('appVer');
+  if(!el) return;
+  // 'v3.16.0 · Dec 11 2026' -- built from the parts so no time zone can shift the day
+  el.textContent = verLabel();
+  el.title = 'Tap to load the latest version';
+  el.onclick = forceUpdate;
+})();
+
+// Ask the server what version it is actually serving. cache:'no-store' skips the HTTP
+// cache, so this sees the truth even when the running page came from cache.
+(async function checkForUpdate(){
+  await new Promise(r => setTimeout(r, 1500));   // let the camera start first
+  try{
+    const res = await fetch(location.pathname + '?_=' + Date.now(), { cache: 'no-store' });
+    if(!res.ok) return;
+    const txt = await res.text();
+    const m = /APP_VERSION\s*=\s*'([^']+)'/.exec(txt);
+    if(!m || m[1] === APP_VERSION) return;
+    const el = document.getElementById('appVer');
+    // keep the date on screen even when an update is waiting (Dave 2026-12-14: "show the date always")
+    const dm = /APP_DATE\s*=\s*'(\d+)-(\d+)-(\d+)'/.exec(txt);
+    const newDate = dm ? ` · ${MONTHS[+dm[2] - 1]} ${+dm[3]} ${dm[1]}` : '';
+    if(el){ el.textContent = `${verLabel()} → ${m[1]}${newDate}`; el.classList.add('stale'); }
+    toast(`Update ${m[1]} available — tap the version to load it`);
+  }catch(e){ /* offline: keep running the copy we have */ }
+})();
+
+function loadBackendConfig(){
+  try{
+    return {
+      url: localStorage.getItem('driveBackendUrl') || null,
+      secret: localStorage.getItem('driveAppSecret') || null
+    };
+  }catch(e){ return { url:null, secret:null }; }
+}
+function persistBackendConfig(url, secret){
+  try{
+    localStorage.setItem('driveBackendUrl', url);
+    localStorage.setItem('driveAppSecret', secret);
+    return true;
+  }catch(e){ return false; }
+}
+
+// ---------- camera ----------
+async function startCamera(){
+  try{
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'environment', width:{ideal:1920}, height:{ideal:1920} },
+      audio: false
+    });
+    const video = document.getElementById('video');
+    video.srcObject = stream;
+    // if the browser kills this stream later (backgrounding, etc), notice and restart
+    stream.getVideoTracks().forEach(track=>{
+      track.addEventListener('ended', ()=>{ setTimeout(startCamera, 300); });
+    });
+  }catch(e){
+    const el = document.getElementById('camError');
+    el.style.display = 'flex';
+    el.textContent = 'Camera unavailable — allow camera access for this page and reload.';
+  }
+}
+
+function isCameraLive(){
+  const video = document.getElementById('video');
+  const stream = video.srcObject;
+  if(!stream) return false;
+  const tracks = stream.getVideoTracks();
+  return tracks.length > 0 && tracks[0].readyState === 'live';
+}
+
+// A live track does NOT mean the viewfinder is running: iOS pauses the <video> element
+// behind native dialogs and overlays, and it does not resume on its own. isCameraLive()
+// only inspects the track, so the old check passed and the preview stayed frozen until
+// the app was closed. Check playback as well.
+function stopCamera(){
+  const video = document.getElementById('video');
+  const s = video.srcObject;
+  if(s){ s.getTracks().forEach(t => t.stop()); video.srcObject = null; }
+}
+
+function reviveCamera(){
+  const video = document.getElementById('video');
+  if(!isCameraLive()){ startCamera(); return; }
+  if(video.paused || video.readyState < 2){
+    video.play().catch(()=>{ startCamera(); });
+  }
+}
+
+// iOS can leave the <video> frozen while still reporting it as playing, so reviveCamera's
+// check sees nothing wrong.
+// After a delete: do exactly what minimize/reopen does (pagehide stops the camera,
+// pageshow starts it) -- the only thing proven to unfreeze it. Re-attaching the stream
+// was NOT enough on Dave's iPhone (still froze on every retake, 2026-10-28).
+function kickCameraSoon(){
+  stopCamera();
+  setTimeout(startCamera, 150);
+}
+
+// Promise-based Yes/No drawn IN the page -- native confirm() pauses the camera preview on
+// iOS and it stays frozen until the app is backgrounded (Dave 2026-10-22).
+function askConfirm(msg, yesText, imgSrc){
+  return new Promise(resolve => {
+    const wrap = document.getElementById('askWrap');
+    const yes = document.getElementById('askYes'), no = document.getElementById('askNo');
+    document.getElementById('askMsg').textContent = msg;
+    yes.textContent = yesText || 'Delete';
+    // Show the photo itself when we have one. A broken/missing thumbUrl hides the
+    // image rather than leaving a broken-image icon sitting in a destructive dialog.
+    const img = document.getElementById('askImg');
+    if(img){
+      img.onerror = () => img.classList.remove('on');
+      if(imgSrc){ img.src = imgSrc; img.classList.add('on'); }
+      else { img.removeAttribute('src'); img.classList.remove('on'); }
+    }
+    const done = ok => {
+      wrap.classList.remove('on');
+      if(img){ img.classList.remove('on'); img.onerror = null; img.removeAttribute('src'); }
+      yes.onclick = no.onclick = wrap.onclick = null;
+      reviveCamera();                 // belt and braces; nothing should have paused it
+      resolve(ok);
+    };
+    yes.onclick = () => done(true);
+    no.onclick = () => done(false);
+    wrap.onclick = e => { if(e.target === wrap) done(false); };   // tap outside = cancel
+    wrap.classList.add('on');
+  });
+}
+
+// Recover a stalled upload queue when the app comes back to the foreground -- iOS freezes
+// in-flight fetches while the tab is backgrounded, which used to force a close/reopen to
+// get photos moving again (Dave 2026-09-24). Rescue any wedged 'processing' item and retry
+// errors; the upload is idempotent (checks Drive first) so retrying never duplicates.
+function kickUploads(){
+  if(!accessToken){
+    if(backendUrl && appSecret) fetchAccessToken();   // token lapsed while backgrounded (flushes 'ready')
+    return;
+  }
+  const now = Date.now();
+  let changed = false;
+  for(const it of queue){
+    const stuck = it.status === 'processing' && it.procStart && (now - it.procStart) > 15000;
+    if(stuck || it.status === 'error' || it.status === 'ready'){
+      it.status = 'queued'; changed = true;
+    }
+  }
+  if(changed) processing = false;          // the old pump is wedged -> let a fresh one run
+  if(queue.some(i => i.status === 'queued')){ renderStrip(); updateCounts(); processQueue(); }
+}
+
+// When returning to the tab/app (foreground, unlock, etc), make sure the feed is still actually live
+document.addEventListener('visibilitychange', ()=>{
+  if(document.visibilityState === 'visible'){ reviveCamera(); kickUploads(); }
+});
+window.addEventListener('pageshow', ()=>{ reviveCamera(); kickUploads(); });
+// Release the camera when leaving for the Locations/Lookup page, so that page can open
+// it. Same hand-off in the other direction; pageshow above restores the feed on return.
+window.addEventListener('pagehide', ()=>{ stopCamera(); });
+
+function newPart(){
+  shotCount = 0;
+  extendPart = null;
+  clearStrip();                 // starting a fresh part -> drop the last item's mini images
+  const el = document.getElementById('shotFlash');
+  el.textContent = 'NEW PART';
+  el.classList.add('small');
+  el.classList.remove('pop');
+  void el.offsetWidth;
+  el.classList.add('pop');
+  toast('Counter reset — next photo starts at 1');
+}
+
+// How far the screen is rotated from portrait, in degrees.
+function getScreenAngle(){
+  if(screen.orientation && typeof screen.orientation.angle === 'number'){
+    return screen.orientation.angle;
+  }
+  if(typeof window.orientation === 'number') return window.orientation;
+  return 0;
+}
+
+function capturePhoto(){
+  const video = document.getElementById('video');
+  if(!video.videoWidth) { toast('Camera not ready yet', true); return; }
+  // eBay takes 24 photos per listing (2026-12-14)
+  const inPart = queue.filter(q => q.part === partSeq).length;
+  if(inPart >= 24 && !retakeSlots.length){
+    toast('24 photos is eBay\'s max — tap "Finish part → dimensions"', true);
+    return;
+  }
+  if(inPart === 23) setTimeout(() => toast('Photo 24 is the last one eBay takes — make it the main photo'), 400);
+  playShutterSound();
+  flashShotNumber();
+  // A retake fills the slot freed by deleting a photo (lowest first); decided here, in
+  // the tap, so the dims prompt below knows whether this is a retake.
+  const slot = retakeSlots.length ? Math.min(...retakeSlots) : null;
+  let pos = shotCount;
+  if(slot !== null){
+    retakeSlots = retakeSlots.filter(s => s !== slot);
+    pos = queue.filter(q => q.part === partSeq && q.id < slot).length + 1;
+    document.getElementById('shotFlash').textContent = pos;   // show the slot it fills
+  }
+  const extra = isExtended() && pos > PHOTOS_PER_ITEM;   // photo 7+ of a "More photos" part
+  // shotCount cycles 1..6 per part and is reset by "New Part". idCounter never resets,
+  // so a modulo on it drifts out of sync the moment New Part is used.
+  const shotForThisPhoto = shotCount;
+  // The tape-tag (dims) shot: the 6th photo, unless this part already has its tag (a
+  // retake of photo 4 after photo 6 must not reopen the dims panel or become the tag).
+  const hasTag = queue.some(q => q.part === partSeq && q.isTag);
+  const isTag = shotForThisPhoto === PHOTOS_PER_ITEM && !hasTag && !isExtended();
+  if(isTag){
+    // Must happen inside the tap handler: iOS only raises the keyboard when focus()
+    // runs in a user gesture, and the toBlob/setTimeout path has already left it.
+    openDimsForEntry();
+  }
+
+  const vw = video.videoWidth;
+  const vh = video.videoHeight;
+  const angle = getScreenAngle();
+  // Rotate the saved image so it matches what you saw on screen, rather than
+  // the raw sensor frame (which ignores how the browser rotated the display).
+  const rotation = (angle === 90) ? -90 : (angle === 270 || angle === -90) ? 90 : 0;
+
+  const canvas = document.createElement('canvas');
+  if(rotation === 0){
+    canvas.width = vw;
+    canvas.height = vh;
+  } else {
+    canvas.width = vh;   // swap dimensions for a quarter turn
+    canvas.height = vw;
+  }
+  const ctx = canvas.getContext('2d');
+  if(rotation === 0){
+    ctx.drawImage(video, 0, 0);
+  } else {
+    ctx.translate(canvas.width / 2, canvas.height / 2);
+    ctx.rotate(rotation * Math.PI / 180);
+    ctx.drawImage(video, -vw / 2, -vh / 2);
+  }
+
+  const capturedMs = Date.now();   // capture time; uploads finish out of order
+  const part = partSeq;
+  canvas.toBlob((blob)=>{
+    const id = slot !== null ? slot : bumpCounter();
+    const thumbUrl = URL.createObjectURL(blob);
+    // LABEL-FIRST (test page, Dave 2026-12-19): the part's FIRST photo is the part-number label.
+    // It is named '-k' (the desktop reads it for part info) and, on Save, renumbered to be the
+    // part's LAST photo -- so the desktop still gets "main photo first, label last".
+    const isLabel = !queue.some(q => q.part === part && q.isLabel)
+                    && (pos === 1 || !queue.some(q => q.part === part));
+    queue.push({ id, capturedMs, status:'queued', rawBlob: blob, jpgBlob:null, thumbUrl, part, isTag,
+                 extra, isKey: isLabel, isLabel });
+    if(isLabel) lfDupCheck(canvas, part);        // background; never blocks shooting
+    renderStrip();
+    updateCounts();
+    processQueue();
+  }, 'image/jpeg', 0.9);
+}
+
+
+// ---------- LABEL-FIRST test (v3.19, Dave 2026-12-19) ----------
+// Shoot the part-number label FIRST and the photo you want as the listing's main image LAST.
+//  * lfDupCheck: reads the label photo through the backend /ocr (the Lookup page's reader) and
+//    looks the number up in locations_index.json. Silent unless it finds the part.
+//  * labelFirstFinish (on Save): renumbers the part's photos to [last shot, ..., label] with the
+//    same Drive renames drag-reorder uses, then points the dims at the label photo.
+let lfIndex = null, lfIndexAt = 0, lfOcrOff = false;
+const lfSwapped = new Set();                    // partSeq values already put in desktop order
+const lfNormPN = s => (s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+async function lfLoadIndex(){
+  if(lfIndex && Date.now() - lfIndexAt < 30 * 60 * 1000) return lfIndex;
+  const res = await fetchWithTimeout('locations_index.json?v=' + Date.now(), { cache: 'no-store' }, 20000);
+  if(!res.ok) throw new Error('index ' + res.status);
+  const d = await res.json();
+  lfIndex = d.index || {}; lfIndexAt = Date.now();
+  return lfIndex;
+}
+
+async function lfDupCheck(canvas, part){
+  try{
+    if(lfOcrOff || !backendUrl || !appSecret) return;
+    const maxSide = Math.max(canvas.width, canvas.height) || 1;
+    const sc = Math.min(1, 1600 / maxSide);
+    const c = document.createElement('canvas');
+    c.width = Math.round(canvas.width * sc); c.height = Math.round(canvas.height * sc);
+    c.getContext('2d').drawImage(canvas, 0, 0, c.width, c.height);
+    let dataUrl = '';
+    for(const q of [0.85, 0.7, 0.55]){
+      dataUrl = c.toDataURL('image/jpeg', q);
+      if(dataUrl.length < 3000000) break;
+    }
+    const [res, idx] = await Promise.all([
+      fetchWithTimeout(backendUrl + '/ocr', {
+        method: 'POST',
+        headers: { 'x-app-secret': appSecret, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ image: dataUrl })
+      }, 15000),
+      lfLoadIndex().catch(() => null)
+    ]);
+    if(!res.ok){
+      let msg = '';
+      try{ const e = await res.json(); msg = (e && (e.error || e.message)) || ''; }catch(_){}
+      if(res.status === 404 || /not_configured/i.test(msg)) lfOcrOff = true;   // no reader: stop trying
+      return;
+    }
+    if(!idx) return;
+    const j = await res.json();
+    const cands = (j && Array.isArray(j.candidates)) ? j.candidates : [];
+    // what the reader is sure of first, its second guesses after; exact matches only
+    const reads = [...cands.map(x => x && x.text), ...cands.flatMap(x => (x && x.alternates) || [])].filter(Boolean);
+    const seen = new Set();
+    for(const r of reads){
+      const key = lfNormPN(r);
+      if(key.length < 5 || seen.has(key)) continue;
+      seen.add(key);
+      const hit = idx[key];
+      if(hit){ lfShowDup(hit.pn || String(r).trim(), hit.loc || '', part); return; }
+    }
+  }catch(e){ console.warn('label check skipped:', e); }
+}
+
+function lfShowDup(pn, loc, part){
+  if(part !== partSeq) return;                  // that part is already finished
+  const d = document.getElementById('lfDup');
+  if(!d) return;
+  d.textContent = 'ALREADY IN INVENTORY\n' + pn + (loc ? '  —  shelf ' + loc : '');
+  const s = document.createElement('small'); s.textContent = 'tap to dismiss';
+  d.appendChild(s);
+  d.style.display = 'block';
+  try{
+    if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    [0, 0.18].forEach(dt => {
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain(), t = audioCtx.currentTime + dt;
+      o.type = 'sine'; o.frequency.setValueAtTime(880, t);
+      g.gain.setValueAtTime(0.2, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+      o.connect(g).connect(audioCtx.destination); o.start(t); o.stop(t + 0.15);
+    });
+  }catch(e){}
+}
+
+// true = the photos are in desktop order (or there was nothing to do); false = try Save again
+async function labelFirstFinish(){
+  const items = queue.filter(q => q.part === partSeq).sort((a, b) => a.id - b.id);
+  const label = items.find(q => q.isLabel);
+  if(!label || items.length < 2) return true;   // page reloaded mid-part, or a one-photo part
+  if(!label.driveId){ toast('The label photo has not uploaded yet', true); return false; }
+  const rest = items.filter(q => q !== label);
+  const order = lfSwapped.has(partSeq)
+    ? [...rest, label]                                   // already swapped: just keep the label last
+    : [rest[rest.length - 1], ...rest.slice(0, -1), label];
+  await applyReorder(order);
+  if(label.id !== Math.max(...items.map(q => q.id))) return false;   // a rename failed (already toasted)
+  lfSwapped.add(partSeq);
+  setLastUpload({ id: label.driveId, name: label.driveName });       // dims ride on the label photo
+  return true;
+}
+
+// ---------- Photoroom processing ----------
+async function processQueue(){
+  if(processing) return;
+  processing = true;
+  try{
+    // Find the next queued item each pass rather than iterating the array directly —
+    // completed items get removed from the queue, and mutating a list mid-loop
+    // causes entries to be skipped (which stalled uploads).
+    let guard = 0;
+    while(guard++ < 1000){
+      if(pauseUploads) break;                     // a reorder is renumbering photos
+      const item = queue.find(i => i.status === 'queued');
+      if(!item) break;
+      item.status = 'processing';
+      item.attempts = (item.attempts || 0) + 1;   // >1 -> retry -> upload checks for a dup first
+      item.procStart = Date.now();                // so a frozen upload can be rescued on foreground
+      renderStrip(); updateCounts();
+      try{
+        item.jpgBlob = item.rawBlob; // Photoroom step skipped — raw capture goes straight to Drive/download
+        if(accessToken){
+          await uploadToDrive(item);
+          item.status = 'uploaded';   // stays on the strip (green) until dims are saved
+        } else {
+          item.status = 'ready';
+        }
+      }catch(e){
+        console.error(e);
+        item.status = 'error';
+        item.errorMsg = e.message || 'Failed';
+        toast('Upload failed: ' + item.errorMsg, true);
+      }
+      renderStrip(); updateCounts();
+    }
+  } finally {
+    processing = false;
+  }
+  // If anything arrived while we were busy, pick it up now instead of stalling.
+  if(!pauseUploads && queue.some(i => i.status === 'queued')){
+    setTimeout(processQueue, 100);
+  }
+}
+
+// ---------- Drive auth (via your own backend, no browser popups needed) ----------
+function toggleSetup(){
+  const p = document.getElementById('setupPanel');
+  const isHidden = window.getComputedStyle(p).display === 'none';
+  p.style.display = isHidden ? 'block' : 'none';
+}
+
+async function saveBackendConfig(){
+  const url = document.getElementById('backendUrlInput').value.trim().replace(/\/$/, '');
+  const secret = document.getElementById('appSecretInput').value.trim();
+  if(!url || !secret){ toast('Enter both the backend URL and secret', true); return; }
+  backendUrl = url;
+  appSecret = secret;
+  const saved = persistBackendConfig(url, secret);
+  document.getElementById('setupPanel').style.display = 'none';
+  if(!saved){
+    toast('Connecting, but settings could not be saved for next time', true);
+  }
+  fetchAccessToken();
+}
+
+// ONE token request at a time. At startup it was requested 2-3 times at once (page load,
+// visibilitychange, kickUploads) and EACH reply ran its own catch-up upload of the photos
+// taken before Drive connected -> the first part's photos uploaded 2-3 times (Dave 2026-10-07).
+let _tokenInFlight = null;
+function fetchAccessToken(){
+  if(_tokenInFlight) return _tokenInFlight;
+  _tokenInFlight = _fetchAccessTokenOnce().finally(() => { _tokenInFlight = null; });
+  return _tokenInFlight;
+}
+async function _fetchAccessTokenOnce(){
+  if(!backendUrl || !appSecret){
+    document.getElementById('signInBtn').style.visibility = 'visible';
+    toast('Enter your token server address and secret to connect', true);
+    document.getElementById('setupPanel').style.display = 'block';
+    return;
+  }
+  try{
+    toast('Connecting to Drive (server may take a moment to wake)...');
+    const res = await fetchWithTimeout(backendUrl + '/token', {
+      headers: { 'x-app-secret': appSecret }
+    }, 60000); // Render free tier can take ~50s to wake from sleep
+    const data = await res.json();
+    if(!res.ok || !data.access_token){
+      accessToken = null;
+      setDriveOn(false);
+      if(tokenRefreshTimer) clearTimeout(tokenRefreshTimer);
+      document.getElementById('signInBtn').style.visibility = 'visible';
+      if(data.error === 'not_connected'){
+        toast('Drive not connected yet — visit ' + backendUrl + '/auth/start once in a browser', true);
+      } else {
+        // Surface Google's real reason (invalid_grant/invalid_client/…) when the refresh fails,
+        // so a bad/expired token in Render can be told apart from a client-config problem.
+        const g = data.detail && (data.detail.error || data.detail.error_description);
+        toast('Could not reach token server: ' + (data.error || res.status) + (g ? ' (' + g + ')' : ''), true);
+      }
+      return;
+    }
+    accessToken = data.access_token;
+    setDriveOn(true);
+    scheduleTokenRefresh();
+    try{
+      // The server tells us which shared folder to upload into (service-account mode).
+      // Fall back to finding/creating our own folder if it didn't supply one.
+      driveFolderId = data.folder_id || await ensureDriveFolder();
+    }catch(e){
+      toast('Could not access Drive folder: ' + e.message, true);
+    }
+    // photos taken before Drive connected: hand them to the ONE upload pump, which marks each
+    // 'processing' while it uploads -- so no second caller can upload the same photo again
+    let held = false;
+    for(const item of queue){
+      if(item.status === 'ready'){ item.status = 'queued'; held = true; }
+    }
+    if(held) processQueue();
+    renderStrip(); updateCounts();
+  }catch(e){
+    accessToken = null;
+    setDriveOn(false);
+    document.getElementById('signInBtn').style.visibility = 'visible';
+    toast('Could not reach token server: ' + e.message, true);
+  }
+}
+
+let tokenRefreshTimer = null;
+function scheduleTokenRefresh(){
+  if(tokenRefreshTimer) clearTimeout(tokenRefreshTimer);
+  // Google access tokens last ~60 min — refresh well before that, automatically, while the app is open
+  tokenRefreshTimer = setTimeout(fetchAccessToken, 45 * 60 * 1000);
+}
+
+document.addEventListener('visibilitychange', ()=>{
+  if(document.visibilityState === 'visible' && backendUrl && appSecret){
+    // coming back into the app — make sure the Drive session is still good
+    fetchAccessToken();
+  }
+});
+
+function setDriveOn(on){
+  const pill = document.getElementById('drivePill');
+  document.getElementById('drivePillText').textContent = on ? 'Drive on' : 'Drive off';
+  pill.className = 'drive-pill' + (on ? ' on' : '');
+  // visibility (not display) so these never change the layout's height
+  document.getElementById('signInBtn').style.visibility = on ? 'hidden' : (backendUrl ? 'visible' : 'hidden');
+  document.getElementById('uploadAllBtn').style.visibility = on ? 'visible' : 'hidden';
+}
+
+// ---------- Drive upload ----------
+function fetchWithTimeout(url, options, timeoutMs = 25000){
+  // Deliberately avoids AbortSignal — some environments can't serialize it across frames
+  return Promise.race([
+    fetch(url, options),
+    new Promise((_, reject)=> setTimeout(()=> reject(new Error('Timed out — check connection')), timeoutMs))
+  ]);
+}
+
+async function ensureDriveFolder(){
+  const q = encodeURIComponent(`name='${DRIVE_FOLDER_NAME}' and mimeType='application/vnd.google-apps.folder' and trashed=false`);
+  const searchRes = await fetchWithTimeout(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name)`, {
+    headers: { Authorization: `Bearer ${accessToken}` }
+  });
+  if(searchRes.status === 401){ handleDriveAuthFailure(); throw new Error('Drive 401 during folder search'); }
+  const searchData = await searchRes.json();
+  if(searchData.files && searchData.files.length){
+    return searchData.files[0].id;
+  }
+  const createRes = await fetchWithTimeout('https://www.googleapis.com/drive/v3/files', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: DRIVE_FOLDER_NAME, mimeType: 'application/vnd.google-apps.folder' })
+  });
+  if(createRes.status === 401){ handleDriveAuthFailure(); throw new Error('Drive 401 during folder create'); }
+  const createData = await createRes.json();
+  return createData.id;
+}
+
+function handleDriveAuthFailure(){
+  accessToken = null;
+  setDriveOn(false);
+  fetchAccessToken(); // try to recover via the backend for the next attempt
+}
+
+// Is a photo with this exact name already in the Drive folder? Used to make retries
+// idempotent -- iOS freezing the tab mid-upload often lands the file on Drive anyway, and
+// a blind retry then makes a DUPLICATE (Dave 2026-09-24). Filenames are deterministic per
+// photo, so a name hit means "already uploaded".
+async function driveFileExists(name){
+  if(!driveFolderId || !accessToken) return null;
+  const q = `name='${name.replace(/'/g, "\\'")}' and '${driveFolderId}' in parents and trashed=false`;
+  const url = 'https://www.googleapis.com/drive/v3/files?fields=files(id,name)&pageSize=1&q=' + encodeURIComponent(q);
+  try{
+    const res = await fetchWithTimeout(url, { headers: { Authorization: `Bearer ${accessToken}` } }, 15000);
+    if(!res.ok) return null;
+    const d = await res.json();
+    return (d.files && d.files[0]) || null;
+  }catch(e){ return null; }
+}
+
+async function uploadToDrive(item){
+  if(!driveFolderId){ driveFolderId = await ensureDriveFolder(); }
+  const metadata = {
+    // Pad the shot number so Drive's name sort matches shot order. Unpadded, the folder
+    // reads 1, 10, 11, 12, 2, 20... which scrambles every item. The desktop parses the
+    // number with int(), so '006' and '6' are identical to it.
+    // + '-k' (double-tapped key photo) / '-x' (photo 7+): see photoMarks()
+    name: `ford-part-${String(item.id).padStart(3, '0')}-${item.capturedMs || Date.now()}${photoMarks(item)}.jpg`,
+    parents: [driveFolderId]
+  };
+  // On a RETRY, the previous attempt may have actually landed on Drive (frozen response) --
+  // skip re-uploading if the file is already there, so we never duplicate it.
+  // lastUpload = the photo "Dimensions & weight" renames, i.e. the part's tag shot. A
+  // retake reuses a LOWER shot number, so it must not take that over.
+  const newest = !queue.some(q => q.part === item.part && q.id > item.id);
+  if((item.attempts || 0) > 1){
+    const existing = await driveFileExists(metadata.name);
+    if(existing){
+      item.driveId = existing.id; item.driveName = metadata.name;
+      if(newest) setLastUpload({ id: existing.id, name: metadata.name });
+      return;
+    }
+  }
+  const form = new FormData();
+  form.append('metadata', new Blob([JSON.stringify(metadata)], {type:'application/json'}));
+  form.append('file', item.jpgBlob);
+  const res = await fetchWithTimeout('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${accessToken}` },
+    body: form
+  }, 45000);
+  if(!res.ok){
+    const text = await res.text().catch(()=>'');
+    if(res.status === 401){
+      handleDriveAuthFailure();
+    }
+    throw new Error(`Drive ${res.status} ${text.slice(0,120)}`);
+  }
+  // Remember it so "Dimensions & weight" can rename this photo afterwards.
+  try{
+    const info = await res.json();
+    if(info && info.id){
+      item.driveId = info.id; item.driveName = metadata.name;   // for delete / reorder
+      if(newest) setLastUpload({ id: info.id, name: metadata.name });
+    }
+  }catch(e){ /* rename simply falls back to a sidecar file */ }
+}
+
+let lastUpload = (() => {
+  // Persisted: if the tab reloads (a bump, an iOS background eviction) an in-memory
+  // value is gone and the just-shot item can no longer be given dimensions or fixed.
+  try{ return JSON.parse(localStorage.getItem('partsCamLastUpload') || 'null'); }
+  catch(e){ return null; }
+})();
+
+function setLastUpload(v){
+  lastUpload = v;
+  try{ localStorage.setItem('partsCamLastUpload', JSON.stringify(v)); }catch(e){}
+}
+
+// ---------- dimensions ----------
+// Uploaded as ford-dims-<epoch>.json, NOT ford-part-*, so it stays invisible to the
+// lister's photo grouping and can never be published as a listing image. The desktop
+// side attaches each record to whichever item was photographed just before it.
+async function uploadDims(dims){
+  if(!driveFolderId){ driveFolderId = await ensureDriveFolder(); }
+  const metadata = { name: `ford-dims-${Date.now()}.json`, parents: [driveFolderId] };
+  const form = new FormData();
+  form.append('metadata', new Blob([JSON.stringify(metadata)], {type:'application/json'}));
+  form.append('file', new Blob([JSON.stringify(dims, null, 2)], {type:'application/json'}));
+  const res = await fetchWithTimeout('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${accessToken}` },
+    body: form
+  }, 30000);
+  if(!res.ok){
+    const text = await res.text().catch(()=>'');
+    if(res.status === 401){ handleDriveAuthFailure(); }
+    throw new Error(`Drive ${res.status} ${text.slice(0,120)}`);
+  }
+}
+
+// A part number typed at photo 6 when the tag can't be photographed. Normally it rides on
+// the photo name (-p<PN>); this ford-pn-<epoch>.json is only the fallback when that rename
+// fails. The desktop matches it to the item shot just before and uses it INSTEAD of
+// reading the number off the photo.
+async function uploadManualPN(pn){
+  if(!driveFolderId){ driveFolderId = await ensureDriveFolder(); }
+  const metadata = { name: `ford-pn-${Date.now()}.json`, parents: [driveFolderId] };
+  const body = { part_number: pn, captured_ms: Date.now(), source: 'parts-cam' };
+  const form = new FormData();
+  form.append('metadata', new Blob([JSON.stringify(metadata)], {type:'application/json'}));
+  form.append('file', new Blob([JSON.stringify(body, null, 2)], {type:'application/json'}));
+  const res = await fetchWithTimeout('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${accessToken}` },
+    body: form
+  }, 30000);
+  if(!res.ok){
+    const text = await res.text().catch(()=>'');
+    if(res.status === 401){ handleDriveAuthFailure(); }
+    throw new Error(`Drive ${res.status} ${text.slice(0,120)}`);
+  }
+}
+
+const DIMS_ADVANCE_MS = 600;    // pause this long and focus jumps to the next box
+const NUM_FIELDS = ['dimL', 'dimW', 'dimH', 'dimWt'];   // shelf is deliberately excluded
+const DIM_FIELDS = ['dimL', 'dimW', 'dimH', 'dimWt', 'dimLoc'];
+let dimsAdvanceTimer = null;
+// Which part the dims form currently holds typed values for (Dave 2026-12-17: "if i decide to
+// take more photos, it wipes out the dims and weight and qty"). "Take more photos first" hides
+// the form; coming back for the SAME part keeps what was typed. A saved part or New Part bumps
+// partSeq, so the next part still starts blank.
+let dimsDraftPart = null;
+
+function openDimsForEntry(){
+  const el = document.getElementById('dimsPanel');
+  el.style.display = 'block';
+  document.getElementById('dimsLast').textContent = lastDimsMsg;
+  if(dimsDraftPart === partSeq){
+    // same part, back from shooting more: keep dims / weight / qty / set / condition / note / PN
+    const first = document.getElementById('dimL');
+    first.focus();
+    toast('Kept what you typed for this part');
+    return;
+  }
+  dimsDraftPart = partSeq;
+  DIM_FIELDS.forEach(id => document.getElementById(id).value = '');
+  const pnEl = document.getElementById('dimPN'); if(pnEl) pnEl.value = '';
+  setQty(1);                                   // default: nothing to touch for a single unit
+  setUnit(1);                                  // default: a single piece, not a set
+  setCond('');                                 // default: New
+  const first = document.getElementById('dimL');
+  first.focus();
+  try{ first.setSelectionRange(0, 0); }catch(e){}
+}
+
+// Delete the just-taken 6th photo (the shelf-tag shot) and roll the counter back so
+// the next capture is numbered 6 again. Trashes (not hard-deletes) in Drive so it can
+// be recovered. lastUpload points at the most recent successful upload; because uploads
+// are sequential, once the queue has drained that IS photo 6.
+async function deleteRetakePhoto6(btn){
+  // If a photo is still uploading, lastUpload may still be photo 5 — don't risk deleting it.
+  if(queue.some(i => i.status === 'queued' || i.status === 'processing')){
+    toast('Let photo 6 finish uploading first, then tap again', true); return;
+  }
+  if(!lastUpload || !lastUpload.id){ toast('No photo to delete yet', true); return; }
+  if(!accessToken){ toast('Not connected to Drive', true); return; }
+  if(!(await askConfirm('Delete photo 6 and take it again?'))) return;
+  const orig = btn ? btn.textContent : '';
+  if(btn){ btn.disabled = true; btn.textContent = 'Deleting…'; }
+  try{
+    const res = await fetchWithTimeout(
+      `https://www.googleapis.com/drive/v3/files/${lastUpload.id}`, {
+        method: 'PATCH',
+        headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ trashed: true })
+      }, 20000);
+    if(!res.ok){
+      const text = await res.text().catch(()=>'');
+      if(res.status === 401){ handleDriveAuthFailure(); }
+      throw new Error(`Drive ${res.status} ${text.slice(0,120)}`);
+    }
+    // Drop its thumbnail too, so the strip no longer counts a tag shot for this part and
+    // the retake is treated as photo 6 again (opens the dims panel, becomes the tag).
+    const gone = queue.find(q => q.driveId && q.driveId === lastUpload.id);
+    if(gone) removeItem(gone.id);
+    setLastUpload(null);
+    if(shotCount > 0) shotCount = shotCount - 1;   // 6 -> 5, so the next shot is 6 again
+    document.getElementById('dimsPanel').style.display = 'none';
+    kickCameraSoon();                              // restart the preview (panel had paused it)
+    toast('Photo 6 deleted — take it again');
+  }catch(e){
+    toast('Could not delete: ' + (e.message || e), true);
+  }finally{
+    if(btn){ btn.disabled = false; btn.textContent = orig; }
+  }
+}
+
+// ---------- dictation: say four numbers, they drop straight in ----------
+// Dave: "I want to speak 4 numbers and they drop instantly." No command words and no
+// readback -- bare numbers only: "12 5 3 2" -> length, width, height, weight in lb.
+// A spoken decimal keeps the weight box's existing convention: ".15" = 15 oz.
+const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+// Fallback only -- iOS returns dictated numbers as digits. Homophones (to/too/for/ate/
+// oh) are deliberately absent so stray speech cannot invent a dimension.
+const NUM_WORDS = {
+  zero:0, one:1, two:2, three:3, four:4, five:5, six:6, seven:7, eight:8, nine:9,
+  ten:10, eleven:11, twelve:12, thirteen:13, fourteen:14, fifteen:15, sixteen:16,
+  seventeen:17, eighteen:18, nineteen:19, twenty:20, thirty:30, forty:40, fifty:50,
+  sixty:60, seventy:70, eighty:80, ninety:90
+};
+const DICT_ORDER = ['dimL', 'dimW', 'dimH', 'dimWt'];
+
+// Which box he was last in, so a short follow-up utterance patches THAT box. Cannot use
+// document.activeElement: tapping the mic moves focus to the button.
+let lastDimField = null;
+
+// Numbers in spoken order. {v, oz} -- oz marks a decimal, which only the weight box uses.
+function parseSpokenNumbers(raw){
+  const toks = (' ' + String(raw || '').toLowerCase()
+      .replace(/[^a-z0-9. ]/g, ' ')
+      .replace(/\bpoint\b/g, ' . ')      // "point fifteen" -> ". 15" -> 15 oz
+      .replace(/\s+/g, ' ').trim() + ' ').trim().split(' ').filter(Boolean);
+  const out = [];
+  for(let i = 0; i < toks.length; i++){
+    const t = toks[i];
+    if(t === '.'){                        // a bare dot: the next number is ounces
+      const nx = toks[i + 1];
+      const v = /^\d+$/.test(nx || '') ? parseInt(nx, 10) : NUM_WORDS[nx];
+      if(v !== undefined){ out.push({ v: v, oz: true }); i++; }
+      continue;
+    }
+    const m = t.match(/^(\d*)\.(\d{1,2})$/);   // ".15" or "0.15"
+    if(m){ out.push({ v: parseInt(m[2], 10), oz: true }); continue; }
+    if(/^\d+$/.test(t)){ out.push({ v: parseInt(t, 10), oz: false }); continue; }
+    const w = NUM_WORDS[t];
+    if(w === undefined) continue;
+    let v = w;
+    const nxt = NUM_WORDS[toks[i + 1]];
+    if(v >= 20 && v % 10 === 0 && nxt !== undefined && nxt < 10){ v += nxt; i++; }
+    out.push({ v: v, oz: false });
+  }
+  return out;
+}
+
+let dictNote = '';
+// Drop the numbers into the boxes. Idempotent: re-applying the same transcript writes
+// the same values, which is what lets interim results update live.
+function dropSpokenNumbers(raw){
+  const nums = parseSpokenNumbers(raw);
+  if(!nums.length) return 0;
+  // Four numbers is a full set and always starts at Length. One or two patch the box he
+  // was last in, so a follow-up "2" fixes just the weight.
+  let start = 0;
+  if(nums.length < 3 && DICT_ORDER.indexOf(lastDimField) >= 0) start = DICT_ORDER.indexOf(lastDimField);
+  let count = 0;
+  nums.slice(0, DICT_ORDER.length - start).forEach((nv, k) => {
+    const id = DICT_ORDER[start + k];
+    if(!id) return;
+    let out;
+    if(id === 'dimWt'){
+      if(nv.oz){
+        // Save accepts the oz form for 1-15 only; 16 oz IS a pound. Convert heavier
+        // values to pounds (rounded UP) rather than typing something Save rejects.
+        if(nv.v >= 1 && nv.v <= 15) out = '.' + nv.v;
+        else { out = String(Math.ceil(nv.v / 16)); dictNote = ' (' + nv.v + ' oz = ' + out + ' lb)'; }
+      } else out = String(nv.v);
+    }else{
+      if(nv.oz || nv.v <= 0) return;      // a decimal is meaningless for a dimension
+      out = String(nv.v);
+    }
+    document.getElementById(id).value = out;
+    count++;
+  });
+  // Park on the first gap, and RECORD it rather than relying on the focus event: a
+  // programmatic focus() does not reliably dispatch one, and the follow-up-utterance
+  // path depends on knowing which box we left him in.
+  const gap = DICT_ORDER.find(id => !document.getElementById(id).value.trim());
+  if(gap) lastDimField = gap;
+  const el = document.getElementById(gap || 'dimLoc');
+  if(el) el.focus();
+  return count;
+}
+
+let dictating = false, recog = null;
+function _dictateUI(on, msg, bad){
+  dictating = on;
+  const b = document.getElementById('dictateBtn');
+  if(b){
+    b.classList.toggle('listening', on);
+    b.innerHTML = on ? '&#9724; Listening&hellip; tap to stop' : '&#127908; Say the 4 numbers';
+  }
+  const h = document.getElementById('dictateHeard');
+  if(h && msg !== undefined){ h.textContent = msg; h.classList.toggle('bad', !!bad); }
+}
+
+function toggleDictate(){
+  if(!SpeechRec){ _dictateUI(false, 'Dictation needs Safari (not the Home Screen app).', true); return; }
+  if(dictating){ try{ recog.stop(); }catch(e){} return; }
+  try{
+    recog = new SpeechRec();
+    recog.lang = 'en-US';
+    recog.continuous = true;         // all four numbers in one breath
+    recog.interimResults = true;     // land them while he is still talking
+    recog.onresult = (ev) => {
+      dictNote = '';
+      let txt = '';
+      for(let i = 0; i < ev.results.length; i++) txt += ' ' + ev.results[i][0].transcript;
+      dropSpokenNumbers(txt);
+      const got = parseSpokenNumbers(txt).length;
+      _dictateUI(true, txt.trim() + dictNote);
+      if(got >= DICT_ORDER.length){ try{ recog.stop(); }catch(e){} }   // full set -> done
+    };
+    recog.onerror = (ev) => {
+      const why = { 'not-allowed': 'Microphone blocked \u2014 allow it for this site in Safari settings.',
+                    'service-not-allowed': 'Microphone blocked \u2014 allow it for this site in Safari settings.',
+                    'no-speech': 'Did not catch anything \u2014 tap and say the numbers again.',
+                    'network': 'Dictation needs a connection.',
+                    'aborted': '' }[ev.error] || ('Dictation error: ' + ev.error);
+      _dictateUI(false, why, !!why);
+    };
+    recog.onend = () => { if(dictating) _dictateUI(false); };
+    recog.start();
+    _dictateUI(true, 'Listening \u2014 say: length width height weight');
+  }catch(e){
+    _dictateUI(false, 'Could not start dictation: ' + (e.message || 'error'), true);
+  }
+}
+// Only offer the button where the browser can actually do it.
+if(SpeechRec){ const b = document.getElementById('dictateBtn'); if(b) b.style.display = ''; }
+
+function wireDimsAutoAdvance(){
+  DIM_FIELDS.forEach((id, i) => {
+    const el = document.getElementById(id);
+    el.addEventListener('input', () => {
+      if(id === 'dimWt'){
+        // Weight: whole lb, OR a leading '.' for ounces -- '.15' = 15 oz (Dave 2026-10-01)
+        const v = el.value.replace(/[^0-9.]/g, '');
+        // keep ONE dot where it was typed: '.15' = oz; '1.5' stays visible so Save rejects it
+        // (silently dropping the dot would turn 1.5 lb into 15 lb)
+        const k = v.indexOf('.');
+        el.value = k < 0 ? v : v.slice(0, k + 1) + v.slice(k + 1).replace(/\./g, '');
+      }else if(id !== 'dimLoc') el.value = el.value.replace(/[^0-9]/g, '');   // keypads emit stray chars
+      clearTimeout(dimsAdvanceTimer);
+      if(!el.value || el.value === '.') return;        // nothing typed yet -- don't move on
+      // The shelf box never auto-advances or auto-blurs -- letters arrive by chip tap,
+      // and a timer firing mid-entry made it feel jumpy.
+      if(id === 'dimLoc') return;
+      dimsAdvanceTimer = setTimeout(() => {
+        const next = DIM_FIELDS[i + 1];
+        if(next) document.getElementById(next).focus();
+      }, DIMS_ADVANCE_MS);
+    });
+    // a manual tap elsewhere cancels a pending jump so focus never moves under his finger
+    // (and still calls out what was typed, since the timer that would have didn't fire)
+    el.addEventListener('blur', () => clearTimeout(dimsAdvanceTimer));
+    el.addEventListener('focus', () => { lastDimField = id; });   // see lastDimField
+  });
+}
+wireDimsAutoAdvance();
+
+(function wireLocKeys(){
+  const keys = document.getElementById('locKeys');
+  if(!keys) return;
+
+  function applyKey(k){
+    const el = document.getElementById('dimLoc');
+    if(k === 'KB'){                          // ⌨ -> pull the phone's FULL keyboard (letters/space/period)
+      el.setAttribute('inputmode', 'text');
+      el.removeAttribute('pattern');
+      el.focus();
+      return;
+    }
+    const ch = (k === 'SP') ? ' ' : k;       // ␣ chip inserts a real space; '.' inserts a period
+    el.value = k === 'BS' ? el.value.slice(0, -1)
+                          : (el.value + ch).toUpperCase();
+    el.focus();                              // keeps / re-raises the keypad
+    el.dispatchEvent(new Event('input'));    // restarts the idle timer
+  }
+
+  // Act on POINTERDOWN, not click. Preventing touchstart's default (the previous
+  // approach) stops iOS synthesising a click at all, so the chips did nothing on the
+  // phone while still working with a mouse. pointerdown covers touch and mouse, and
+  // preventing its default keeps focus in the field so the keypad never drops.
+  let handledAt = 0;
+  keys.addEventListener('pointerdown', e => {
+    const b = e.target.closest('button[data-k]');
+    if(!b) return;
+    e.preventDefault();
+    handledAt = Date.now();
+    applyKey(b.dataset.k);
+  });
+
+  // Fallback for anything that does not deliver pointer events; ignored when
+  // pointerdown already handled this press.
+  keys.addEventListener('click', e => {
+    const b = e.target.closest('button[data-k]');
+    if(!b || Date.now() - handledAt < 700) return;
+    applyKey(b.dataset.k);
+  });
+})();
+
+function toggleDims(){
+  const el = document.getElementById('dimsPanel');
+  const showing = el.style.display !== 'none';
+  el.style.display = showing ? 'none' : 'block';
+  if(showing) reviveCamera();
+  if(!showing){
+    document.getElementById('dimsLast').textContent = lastDimsMsg;
+    document.getElementById('dimL').focus();
+  }else{
+    clearTimeout(dimsAdvanceTimer);
+  }
+}
+
+let lastDimsMsg = '';
+
+function waitForUploads(timeoutMs = 40000){
+  const pending = () => queue.some(q => q.status === 'queued' || q.status === 'processing');
+  if(!pending()) return Promise.resolve(true);
+  const t0 = Date.now();
+  return new Promise(resolve => {
+    const tick = () => {
+      if(!pending()) return resolve(true);
+      if(Date.now() - t0 > timeoutMs) return resolve(false);
+      setTimeout(tick, 300);
+    };
+    tick();
+  });
+}
+
+async function uploadCondNote(photoName, text){
+  // Fallback for a note too long for the photo name (see renameWithDims): it rides in
+  // ford-cond-<epoch>.json where <epoch> is the tag photo's own timestamp -- an exact link,
+  // no time-window guessing.
+  const m = /ford-part-\d+-(\d+)/.exec(photoName);
+  if(!m) return;
+  if(!driveFolderId){ driveFolderId = await ensureDriveFolder(); }
+  const metadata = { name: `ford-cond-${m[1]}.json`, parents: [driveFolderId] };
+  const body = { photo: photoName, condition_description: text.slice(0, 1000) };
+  const form = new FormData();
+  form.append('metadata', new Blob([JSON.stringify(metadata)], {type:'application/json'}));
+  form.append('file', new Blob([JSON.stringify(body, null, 2)], {type:'application/json'}));
+  const res = await fetchWithTimeout('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart', {
+    method: 'POST', headers: { Authorization: `Bearer ${accessToken}` }, body: form
+  }, 30000);
+  if(!res.ok){
+    if(res.status === 401){ handleDriveAuthFailure(); }
+    throw new Error(`note ${res.status}`);
+  }
+}
+
+// Longest photo name that still fits Windows' 260-character path limit on the desktop, once
+// it sits in the work folder with '_ebay' added. A longer note goes in a sidecar instead.
+const PHOTO_NAME_MAX = 190;
+
+// Returns true if the condition note went on the name (false = caller must sidecar it).
+async function renameWithDims(L, W, H, wt, loc, qty, pn, note){
+  // Encode as a suffix: ford-part-<shot>-<epoch>-<L>x<W>x<H>x<lb>[-qN][-uN][-cXX][-pPN][-nNOTE][-sSOURCE][-SHELF].jpg
+  // parse_ts/parse_seq on the desktop both use re.search, so the extra suffix is
+  // invisible to photo grouping -- the numbers just ride along on the item's own photo.
+  const base = stripDims(lastUpload.name).replace(/\.jpg$/i, '');
+  const q = (qty && qty > 1) ? `-q${qty}` : '';
+  const u = unitQty > 1 ? `-u${unitQty}` : '';      // pieces per package ("Set of N"); 1 writes nothing
+  const c = condCode ? `-c${condCode}` : '';        // New is the default and writes nothing
+  const p = pn ? `-p${pn}` : '';                    // already encodePN'd
+  // Source (Dave 2026-12-16): the lot this part came from, encoded like the note (lowercase 's'
+  // can never start a shelf, which encodeLoc always uppercases). Blank writes nothing.
+  const src = currentSource() ? `-s${encodeNote(currentSource())}` : '';
+  const build = n => `${base}-${L}x${W}x${H}x${wt}${q}${u}${c}${p}${n}${src}${loc ? '-' + loc : ''}.jpg`;
+  const withNote = note ? build('-n' + encodeNote(note)) : '';
+  const noteOnName = !!note && withNote.length <= PHOTO_NAME_MAX;
+  const newName = noteOnName ? withNote : build('');
+  const res = await fetchWithTimeout(
+    `https://www.googleapis.com/drive/v3/files/${lastUpload.id}`, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: newName })
+    }, 20000);
+  if(!res.ok){
+    if(res.status === 401){ handleDriveAuthFailure(); }
+    throw new Error(`rename ${res.status}`);
+  }
+  setLastUpload({ id: lastUpload.id, name: newName });
+  return noteOnName;
+}
+
+let onHandQty = 1;
+let unitQty = 1;          // pieces per package -- the desktop's Unit Qty / "Set of N" (Dave 2026-12-11)
+let condCode = '';        // '' = New (the default, never written to the filename)
+
+function setCond(code){
+  condCode = code || '';
+  document.querySelectorAll('#condKeys button').forEach(b =>
+    b.classList.toggle('on', (b.dataset.c || '') === condCode));
+  // New (1000) cannot carry a ConditionDescription, so hide the box and drop any text
+  const box = document.getElementById('condNote');
+  if(box){
+    box.style.display = condCode ? 'block' : 'none';
+    if(!condCode) document.getElementById('condDesc').value = '';
+  }
+  incMovedCond = false;
+  syncIncomplete();
+}
+
+// INCOMPLETE button (Dave 2026-12-04): puts the word at the front of the condition note, which
+// the desktop already carries into the title, description and eBay's condition box. eBay takes
+// no note on New, so a New item moves to New other -- and back if the button is tapped off.
+let incMovedCond = false;
+const INC_RE = /\bincomplete\b/i;
+
+function syncIncomplete(){
+  const b = document.getElementById('incBtn');
+  if(b) b.classList.toggle('on', INC_RE.test(document.getElementById('condDesc').value));
+}
+
+function toggleIncomplete(){
+  const box = document.getElementById('condDesc');
+  if(INC_RE.test(box.value)){
+    const back = incMovedCond;
+    box.value = box.value.replace(/\bincomplete\b[\s,.;:-]*/ig, '').trim();
+    if(back && !box.value) setCond('');
+  }else{
+    const move = !condCode;
+    if(move) setCond('no');
+    box.value = 'INCOMPLETE' + (box.value.trim() ? ', ' + box.value.trim() : '');
+    incMovedCond = move;
+  }
+  syncIncomplete();
+}
+
+(function wireIncomplete(){
+  const b = document.getElementById('incBtn');
+  if(!b) return;
+  b.addEventListener('pointerdown', e => { e.preventDefault(); toggleIncomplete(); });  // keep keypad
+  document.getElementById('condDesc').addEventListener('input', syncIncomplete);
+})();
+
+(function wireCond(){
+  const keys = document.getElementById('condKeys');
+  if(!keys) return;
+  keys.addEventListener('pointerdown', e => {
+    const b = e.target.closest('button[data-c]');
+    if(!b) return;
+    e.preventDefault();                     // keep focus / keypad steady
+    setCond(b.dataset.c);
+  });
+})();
+
+function setQty(v){
+  onHandQty = Math.max(1, Math.min(99, v));
+  const el = document.getElementById('qtyVal');
+  el.textContent = onHandQty;
+  el.classList.toggle('on', onHandQty > 1);   // highlight only when it is not the default
+}
+
+(function wireQty(){
+  const step = document.getElementById('qtyStep');
+  if(!step) return;
+  step.addEventListener('pointerdown', e => {
+    const b = e.target.closest('button[data-q]');
+    if(!b) return;
+    e.preventDefault();                        // keep focus / keypad where it is
+    setQty(onHandQty + parseInt(b.dataset.q, 10));
+  });
+})();
+
+function setUnit(v){
+  unitQty = Math.max(1, Math.min(99, v));
+  const el = document.getElementById('unitVal');
+  el.textContent = unitQty;
+  el.classList.toggle('on', unitQty > 1);     // highlight only when it is not the default
+}
+
+(function wireUnit(){
+  const step = document.getElementById('unitStep');
+  if(!step) return;
+  step.addEventListener('pointerdown', e => {
+    const b = e.target.closest('button[data-q]');
+    if(!b) return;
+    e.preventDefault();                        // keep focus / keypad where it is
+    setUnit(unitQty + parseInt(b.dataset.q, 10));
+  });
+})();
+
+function editLastItem(){
+  if(!lastUpload){ toast('Nothing logged yet on this phone', true); return; }
+  dimsDraftPart = null;        // the form now holds the LAST saved part, not this one's draft
+  const m = DIMS_RE.exec(lastUpload.name);
+  document.getElementById('dimsPanel').style.display = 'block';
+  if(m){
+    document.getElementById('dimL').value = m[1];
+    document.getElementById('dimW').value = m[2];
+    document.getElementById('dimH').value = m[3];
+    document.getElementById('dimWt').value = m[4].startsWith('o') ? '.' + m[4].slice(1) : m[4];
+    setQty(m[5] ? parseInt(m[5], 10) : 1);
+    setUnit(m[6] ? parseInt(m[6], 10) : 1);
+    setCond(m[7] || '');
+    // from the name, so it's kept on re-save (a note too long for the name stays in its
+    // sidecar: blank here, and the desktop still reads it unless a new note is typed)
+    document.getElementById('condDesc').value = decodeNote(m[9]);
+    syncIncomplete();
+    document.getElementById('dimPN').value = decodePN(m[8]);   // kept on re-save, not wiped
+    document.getElementById('dimLoc').value = (m[11] || '').replace(/~/g, '/');
+    // the part keeps the source it was saved with; re-saving writes the bar's source, so
+    // put that part's source back in the bar while editing it
+    if(m[10]) setSource(decodeNote(m[10]));
+    toast('Editing the last item -- change anything and save again');
+  }else{
+    DIM_FIELDS.forEach(id => document.getElementById(id).value = '');
+    document.getElementById('dimPN').value = '';
+    setQty(1); setUnit(1); setCond('');
+    toast('Last photo has no dimensions yet -- enter them now');
+  }
+  document.getElementById('dimsLast').textContent = lastDimsMsg;
+  document.getElementById('dimL').focus();
+}
+
+function skipShelf(btn){
+  // Explicit "no shelf yet" -- the item stays in the phone's Assign shelf locations
+  // list for the warehouse trip.
+  clearTimeout(dimsAdvanceTimer);
+  document.getElementById('dimLoc').value = '';
+  document.getElementById('dimLoc').blur();
+  saveDims(document.querySelector('#dimsPanel .btn-primary'));
+}
+
+async function saveDims(btn){
+  const num = (id, allowZero) => {
+    const raw = document.getElementById(id).value.trim();
+    if(!raw) return null;
+    const v = Number(raw);
+    return (Number.isInteger(v) && (allowZero ? v >= 0 : v > 0)) ? v : NaN;
+  };
+  const L = num('dimL'), W = num('dimW'), H = num('dimH');
+  // Weight may be 0 -> the desktop turns that into the default 15 oz (Dave 2026-09-24).
+  // A leading '.' means OUNCES: '.15' = 15 oz, '.8' = 8 oz (Dave 2026-10-01). The photo name
+  // carries it as 'o15' so the desktop can tell oz from lb.
+  const wtRaw = document.getElementById('dimWt').value.trim();
+  let wt, wtOz = 0;
+  if(/^\.\d{1,2}$/.test(wtRaw)){
+    wtOz = parseInt(wtRaw.slice(1), 10);
+    wt = (wtOz >= 1 && wtOz <= 15) ? 0 : NaN;
+  }else{
+    wt = num('dimWt', true);
+  }
+  const wtCode = wtOz ? `o${wtOz}` : wt;
+  const loc = encodeLoc(document.getElementById('dimLoc').value);
+  if([L,W,H,wt].some(v => v === null)){ toast('Fill in all four boxes', true); return; }
+  if([L,W,H,wt].some(v => isNaN(v))){ toast('Whole numbers only (weight: lb, 0, or .1-.15 for oz)', true); return; }
+  if(!accessToken){ toast('Connect Drive first', true); return; }
+  if(!lastUpload && !queue.length){ toast('Take the item photos first', true); return; }
+
+  if(btn){ btn.disabled = true; btn.textContent = 'Saving...'; }
+  try{
+    // The last photo is usually still uploading while Dave is typing. Wait for it
+    // rather than making him tap again -- we can only rename a file once it exists.
+    if(!(await waitForUploads())){
+      toast('Photos still uploading — try again in a moment', true);
+      return;
+    }
+    if(!lastUpload){ toast('No uploaded photo to name', true); return; }
+    if(!(await labelFirstFinish())){
+      toast('Photo order not saved — tap Save dimensions again', true);
+      return;
+    }
+    // Manual part number (wrapped tag) -- rides on the photo name like the dims, so the
+    // desktop uses it instead of reading the photo with no time-window matching.
+    const pnEnc = encodePN(document.getElementById('dimPN').value);
+    const pnTyped = decodePN(pnEnc);
+    const note = condCode ? document.getElementById('condDesc').value.trim() : '';
+    const sidecarNote = async () => {
+      try{ await uploadCondNote(lastUpload.name, note); how += ' + note file'; }
+      catch(e){ console.error(e); toast('Dimensions saved, condition note FAILED', true); }
+    };
+    let how;
+    try{
+      const noteOnName = await renameWithDims(L, W, H, wtCode, loc, onHandQty, pnEnc, note);
+      how = loc ? `on photo name, shelf ${loc.replace(/~/g, '/')}` : 'on photo name';
+      if(currentSource()) how += `, source ${currentSource()}`;
+      if(pnTyped) how += `, PN ${pnTyped}`;
+      if(noteOnName) how += ' + note';
+      else if(note) await sidecarNote();         // too long to fit on the name
+    }catch(e){
+      // Rename failed (photo already moved, permissions, offline). Fall back to a
+      // sidecar record rather than losing the numbers Dave just typed.
+      console.error(e);
+      await uploadDims({ length_in:L, width_in:W, height_in:H, weight_lb:wt, weight_oz: wtOz || undefined,
+                         location: loc ? loc.replace(/~/g, '/') : '', units_on_hand: onHandQty,
+                         pack_qty: unitQty,
+                         condition_code: condCode,
+                         inventory_source: currentSource(),
+                         captured_ms: Date.now(), source:'parts-cam' });
+      how = 'as separate record';
+      // Same fallback for the part number: its own sidecar. Best-effort -- never lose
+      // the dims over it.
+      if(pnTyped){
+        try{ await uploadManualPN(pnTyped); how += ` + PN ${pnTyped}`; }
+        catch(e2){ console.error(e2); toast('Dimensions saved, part number FAILED', true); }
+      }
+      if(note) await sidecarNote();
+    }
+    const wtTxt = wtOz ? `${wtOz} oz` : (wt > 0 ? `${wt} lb` : '15 oz (default)');
+    lastDimsMsg = `Last saved  ${L} x ${W} x ${H} in, ${wtTxt}` +
+                  (unitQty > 1 ? `  set of ${unitQty}` : '') +
+                  (onHandQty > 1 ? `  x${onHandQty}` : '') +
+                  (loc ? `  @ ${loc.replace(/~/g, '/')}` : '') +
+                  (pnTyped ? `  PN ${pnTyped}` : '') +
+                  (currentSource() ? `  [${currentSource()}]` : '');
+    ['dimL','dimW','dimH','dimWt'].forEach(i => document.getElementById(i).value = '');
+    document.getElementById('dimPN').value = '';
+    document.getElementById('dimsPanel').style.display = 'none';
+    // a "More photos" part ends here: next photo is 1 (the 1..6 modulo would give 3 after 8)
+    if(isExtended()){ shotCount = 0; extendPart = null; }
+    clearStrip();                 // dims saved -> the item's mini images disappear
+    reviveCamera();
+    toast(`Saved ${L} x ${W} x ${H}, ${wtTxt}${unitQty > 1 ? `, set of ${unitQty}` : ''}, qty ${onHandQty} (${how})`);
+  }catch(e){
+    console.error(e);
+    toast('Dimensions failed: ' + (e.message || 'error'), true);
+  }finally{
+    if(btn){ btn.disabled = false; btn.textContent = 'Save dimensions'; }
+  }
+}
+
+// ---------- shelf locations ----------
+// A photo carrying dims is an item's LAST photo, so "has dims, no location yet" is
+// exactly the queue of parts still waiting for a shelf -- no extra bookkeeping needed.
+// No /i flag: the qty marker is strictly lowercase 'q' so it can never be confused
+// with an uppercase shelf code such as Q5.
+// Groups: 1-4 dims, 5 qty on hand, 6 unit qty (set of), 7 condition, 8 typed part number,
+// 9 condition note, 10 source (v3.18), 11 shelf.
+const DIMS_RE = /-(\d+)x(\d+)x(\d+)x(o?\d+)(?:-q(\d+))?(?:-u(\d+))?(?:-c(no|ru|us|fp))?(?:-p([A-Z0-9_]+))?(?:-n([A-Za-z0-9_~]+))?(?:-s([A-Za-z0-9_~]+))?(?:-([A-Za-z0-9 ._~\-]+))?\.(?:jpe?g|JPE?G)$/;
+
+function encodeNote(raw){
+  // The condition note rides in the name as -n<NOTE>: letters and digits as-is, space as '_',
+  // anything else as ~XX (UTF-8 hex), so the segment has no '-' or '.' and ends cleanly at the
+  // shelf. Not '%': it would be misread anywhere a name passes through a URL.
+  // The lowercase 'n' can never start a shelf, which encodeLoc always uppercases.
+  let out = '';
+  for(const b of new TextEncoder().encode(String(raw || ''))){
+    const ch = String.fromCharCode(b);
+    if(/[A-Za-z0-9]/.test(ch)) out += ch;
+    else if(ch === ' ') out += '_';
+    else out += '~' + b.toString(16).toUpperCase().padStart(2, '0');
+  }
+  return out;
+}
+
+function decodeNote(enc){
+  const s = String(enc || ''), bytes = [];
+  for(let i = 0; i < s.length; i++){
+    if(s[i] === '~'){ bytes.push(parseInt(s.substr(i + 1, 2), 16)); i += 2; }
+    else bytes.push(s[i] === '_' ? 32 : s.charCodeAt(i));
+  }
+  return new TextDecoder().decode(new Uint8Array(bytes));
+}
+
+function encodePN(raw){
+  // A typed part number rides in the name as -p<PN>. Its dashes/spaces become '_' so the
+  // segment ends cleanly at the next '-' (the shelf); the desktop turns '_' back into '-'.
+  // The lowercase 'p' can never start a shelf, which encodeLoc always uppercases.
+  return String(raw || '').trim().toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+}
+
+function decodePN(enc){
+  return String(enc || '').replace(/_/g, '-');
+}
+
+function stripDims(name){
+  // Re-saving must REPLACE the old suffix, never stack a second one on top.
+  const m = DIMS_RE.exec(name);
+  return m ? name.slice(0, m.index) + name.slice(name.lastIndexOf('.')) : name;
+}
+
+function encodeLoc(raw){
+  // '/' is illegal in a filename; the desktop turns '~' back into '/'. Spaces and periods are
+  // KEPT (Dave 2026-09-14) -- e.g. "GC 90", "Shelf 3.5" -- collapse runs, drop only odd chars.
+  return String(raw || '').trim().toUpperCase().replace(/\s+/g, ' ')
+    .replace(/\//g, '~').replace(/[^A-Z0-9 ._~\-]/g, '');
+}
+
+const LOC_MAX_ROWS = 12;
+
+async function driveList(){
+  if(!driveFolderId){ driveFolderId = await ensureDriveFolder(); }
+  const params = new URLSearchParams({
+    q: `'${driveFolderId}' in parents and name contains 'ford-part-' and trashed=false`,
+    fields: 'files(id,name,createdTime,thumbnailLink)',
+    orderBy: 'createdTime desc',
+    pageSize: '100'
+  });
+  const res = await fetchWithTimeout(`https://www.googleapis.com/drive/v3/files?${params}`, {
+    headers: { Authorization: `Bearer ${accessToken}` }
+  }, 25000);
+  if(res.status === 401){ handleDriveAuthFailure(); throw new Error('Drive 401'); }
+  if(!res.ok) throw new Error(`Drive ${res.status}`);
+  return (await res.json()).files || [];
+}
+
+function thumbFor(f, img, placeholder){
+  // Drive's thumbnailLink is a SIGNED, already-public URL: no Authorization header
+  // needed, and it sends no Access-Control-Allow-Origin -- so fetch() is blocked by
+  // CORS while a plain <img src> loads fine. referrerPolicy matters too: googleusercontent
+  // returns 403 for some referrers.
+  if(!f.thumbnailLink){ return; }
+  img.referrerPolicy = 'no-referrer';
+  img.loading = 'lazy';
+  img.onload = () => { img.style.display = ''; if(placeholder) placeholder.style.display = 'none'; };
+  img.onerror = () => { if(placeholder) placeholder.textContent = 'no img'; };
+  img.src = f.thumbnailLink.replace(/=s\d+$/, '=s400');
+}
+
+async function loadPendingLocations(){
+  const list = document.getElementById('locList');
+  list.innerHTML = '<div class="loc-empty">Loading...</div>';
+  let files;
+  try{ files = await driveList(); }
+  catch(e){ list.innerHTML = `<div class="loc-empty">Could not read Drive: ${e.message}</div>`; return; }
+
+  let pending = files.filter(f => { const m = DIMS_RE.exec(f.name); return m && !m[11]; });
+  const total = pending.length;
+  pending = pending.slice(0, LOC_MAX_ROWS);   // newest first; cap so the tab cannot be OOM-killed
+  if(!pending.length){
+    list.innerHTML = '<div class="loc-empty">Nothing waiting. Parts appear here once you save dimensions.</div>';
+    return;
+  }
+  list.innerHTML = '';
+  if(total > pending.length){
+    const note = document.createElement('div');
+    note.className = 'loc-empty';
+    note.textContent = `showing the newest ${pending.length} of ${total} — save some, then reopen`;
+    list.appendChild(note);
+  }
+  for(const f of pending){
+    const m = DIMS_RE.exec(f.name);
+    const when = new Date(f.createdTime).toLocaleString([], {month:'short', day:'numeric',
+                                                           hour:'numeric', minute:'2-digit'});
+    const row = document.createElement('div');
+    row.className = 'loc-row';
+    row.innerHTML = `<img alt="" style="display:none"><div class="noimg">...</div>
+      <div class="meta"><div class="d">${m[1]} x ${m[2]} x ${m[3]} in &middot; ${m[4]} lb</div>
+      <div class="t">${when}</div></div><div class="go">set &rsaquo;</div>`;
+    row.onclick = () => assignLocation(f, row);
+    list.appendChild(row);
+    thumbFor(f, row.querySelector('img'), row.querySelector('.noimg'));
+  }
+}
+
+function assignLocation(f, row){
+  // Deliberately NOT prompt(): a native dialog pauses the camera behind the page and it
+  // stays frozen until the app is reopened. Inline entry keeps the page in control.
+  if(row.querySelector('input')) return;             // already editing this row
+  const go = row.querySelector('.go');
+  const editor = document.createElement('div');
+  editor.className = 'loc-edit';
+  editor.innerHTML = '<input type="text" placeholder="shelf" autocapitalize="characters" ' +
+                     'autocorrect="off" spellcheck="false"><button class="btn btn-primary">Save</button>';
+  go.replaceWith(editor);
+  const input = editor.querySelector('input');
+  const btn = editor.querySelector('button');
+  editor.onclick = e => e.stopPropagation();
+  input.onkeydown = e => { if(e.key === 'Enter'){ e.preventDefault(); commitLocation(f, row, input, btn); } };
+  btn.onclick = e => { e.stopPropagation(); commitLocation(f, row, input, btn); };
+  input.focus();
+}
+
+async function commitLocation(f, row, input, btn){
+  const loc = encodeLoc(input.value);
+  if(!loc){ toast('Enter a shelf location', true); input.focus(); return; }
+  const newName = f.name.replace(/\.jpe?g$/i, '') + '-' + loc + '.jpg';
+  btn.disabled = true; btn.textContent = '...';
+  row.style.opacity = '0.5';
+  try{
+    const res = await fetchWithTimeout(`https://www.googleapis.com/drive/v3/files/${f.id}`, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: newName })
+    }, 20000);
+    if(res.status === 401){ handleDriveAuthFailure(); throw new Error('401'); }
+    if(!res.ok) throw new Error(`Drive ${res.status}`);
+    toast(`Shelf ${loc.replace(/~/g, '/')} saved`);
+    row.remove();
+    if(!document.getElementById('locList').children.length){
+      document.getElementById('locList').innerHTML =
+        '<div class="loc-empty">All parts have a shelf location.</div>';
+    }
+  }catch(e){
+    console.error(e);
+    row.style.opacity = '1';
+    btn.disabled = false; btn.textContent = 'Save';
+    toast('Could not save location: ' + (e.message || 'error'), true);
+  }
+}
+
+function toggleLocations(){
+  const el = document.getElementById('locPanel');
+  const showing = el.style.display !== 'none';
+  el.style.display = showing ? 'none' : 'block';
+  if(showing){ reviveCamera(); return; }          // closing -> camera back on
+  if(!accessToken){ toast('Connect Drive first', true); el.style.display = 'none'; return; }
+  stopCamera();                                    // free the stream while the list is up
+  loadPendingLocations();
+}
+
+// ---------- UI ----------
+// Wipe the whole thumbnail strip (after an item's dims are saved, or on New Part). The
+// mini images stay through all six shots + upload, then clear here (Dave 2026-09-24).
+function clearStrip(){
+  // Only clear the fully-uploaded (green) ones; keep anything still queued/erroring so a
+  // photo that didn't land stays visible instead of being silently lost.
+  for(let i = queue.length - 1; i >= 0; i--){
+    if(queue[i].status === 'uploaded'){
+      try{ URL.revokeObjectURL(queue[i].thumbUrl); }catch(e){}
+      queue.splice(i, 1);
+    }
+  }
+  partSeq++;                    // anything left over belongs to the part just finished
+  retakeSlots = [];
+  { const d = document.getElementById('lfDup'); if(d) d.style.display = 'none'; }
+  renderStrip(); updateCounts();
+}
+
+function removeItem(id){
+  const idx = queue.findIndex(q=>q.id===id);
+  if(idx>-1){
+    URL.revokeObjectURL(queue[idx].thumbUrl);
+    queue.splice(idx,1);
+    renderStrip(); updateCounts();
+  }
+}
+
+// The strip, one part at a time, each part in SHOT-NUMBER order -- the order the desktop
+// puts the photos on the listing. Position = that order, 1-based.
+function stripGroups(){
+  const parts = [...new Set(queue.map(q => q.part))];
+  return parts.map(p => queue.filter(q => q.part === p).sort((a, b) => a.id - b.id));
+}
+
+function positionOf(item){
+  return queue.filter(q => q.part === item.part && q.id < item.id).length + 1;
+}
+
+const pad3 = n => String(n).padStart(3, '0');
+
+async function driveRename(fileId, name){
+  const res = await fetchWithTimeout(`https://www.googleapis.com/drive/v3/files/${fileId}`, {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name })
+  }, 20000);
+  if(!res.ok){
+    if(res.status === 401){ handleDriveAuthFailure(); }
+    throw new Error(`Drive ${res.status}`);
+  }
+}
+
+// x on a thumbnail: trash it (Drive keeps it in Trash) and free its slot, so the next
+// photo taken goes back into the same position -- "delete photo 4 and retake it".
+async function deletePhoto(item){
+  if(item.status === 'processing'){ toast('Wait for it to finish uploading, then tap x', true); return; }
+  const pos = positionOf(item);
+  const current = item.part === partSeq;
+  const ok = await askConfirm(`Delete photo ${pos}?` +
+                              (current ? ' The next photo you take goes in its place.' : ''),
+                              'Delete', item.thumbUrl);
+  if(!ok) return;
+  if(item.driveId){
+    if(!accessToken){ toast('Not connected to Drive', true); return; }
+    try{
+      const res = await fetchWithTimeout(`https://www.googleapis.com/drive/v3/files/${item.driveId}`, {
+        method: 'PATCH',
+        headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ trashed: true })
+      }, 20000);
+      if(!res.ok){
+        if(res.status === 401){ handleDriveAuthFailure(); }
+        throw new Error(`Drive ${res.status}`);
+      }
+    }catch(e){ toast('Could not delete: ' + (e.message || e), true); return; }
+    if(lastUpload && lastUpload.id === item.driveId) setLastUpload(null);
+  }
+  if(current){
+    retakeSlots.push(item.id);
+    if(shotCount > 0) shotCount--;                 // so photo 6 still opens the dims panel
+  }
+  removeItem(item.id);
+  kickCameraSoon();                                // viewfinder guaranteed live for the retake
+  toast(current ? `Photo ${pos} deleted — take it again` : `Photo ${pos} deleted`);
+}
+
+// ---------- key photo + more-than-6 ----------
+// Markers ride right after the epoch, BEFORE any dims suffix (whose last field is free-text
+// shelf, so a marker after it would be read as a shelf). The desktop reads them:
+//   -k  the key photo (read for part info)   -x  photo 7+ (keep with this part)
+function photoMarks(item){
+  return (item.isKey ? '-k' : '') + (item.extra ? '-x' : '');
+}
+function withMarks(name, item){
+  return name.replace(/^(ford-part-\d+-\d+)((?:-[kx](?=[-.]))*)/i, (_, base) => base + photoMarks(item));
+}
+// Rename an already-uploaded photo so its name carries its current markers.
+async function syncMarks(item){
+  if(!item.driveId || !item.driveName) return;      // not uploaded yet: upload names it
+  const name = withMarks(item.driveName, item);
+  if(name === item.driveName) return;
+  await driveRename(item.driveId, name);
+  item.driveName = name;
+  if(lastUpload && lastUpload.id === item.driveId) setLastUpload({ id: item.driveId, name });
+}
+
+// Double-tap a thumbnail -> that photo is the part's KEY photo (the one the desktop reads for
+// the part number / tag). Double-tap it again to go back to the default (the last photo).
+async function setKeyPhoto(item){
+  const others = queue.filter(q => q.part === item.part && q.isKey && q !== item);
+  const touched = [item, ...others];
+  if(touched.some(q => q.status === 'processing')){
+    toast('A photo is still uploading — double-tap again in a moment', true); return;
+  }
+  if(touched.some(q => q.driveId) && !accessToken){ toast('Not connected to Drive', true); return; }
+  const was = touched.map(q => q.isKey);
+  const on = !item.isKey;
+  others.forEach(q => q.isKey = false);
+  item.isKey = on;
+  renderStrip();
+  try{
+    for(const q of touched) await syncMarks(q);
+    toast(on ? `★ Photo ${positionOf(item)} is the key photo` : 'Key photo cleared — the last photo is read');
+  }catch(e){
+    touched.forEach((q, k) => q.isKey = was[k]);   // put the strip back the way Drive is
+    renderStrip();
+    toast('Could not set key photo: ' + (e.message || e), true);
+  }
+}
+
+function updateMoreBtn(){
+  const fc = document.getElementById('finishCount');
+  if(fc){
+    const n = queue.filter(q => q.part === partSeq).length;
+    fc.textContent = n ? `${n} photo${n === 1 ? '' : 's'} → dims` : '→ dims';
+  }
+  const b = document.getElementById('moreBtn');
+  if(!b) return;
+  b.textContent = isExtended() ? 'Finish part → dimensions' : 'More photos (past 6)';
+  b.classList.toggle('btn-primary', isExtended());
+  b.classList.toggle('btn-secondary', !isExtended());
+}
+
+// Main button: first tap lets this part go past 6; second tap ("Finish part") opens dims.
+function toggleMorePhotos(){
+  if(isExtended()){
+    openDimsForEntry();             // in the tap -> iOS raises the keyboard
+    return;
+  }
+  extendPart = partSeq;
+  // photo 6 may already have been taken as the tag: it's just a normal photo now
+  queue.forEach(q => { if(q.part === partSeq) q.isTag = false; });
+  renderStrip(); updateMoreBtn();
+  toast('Keep shooting — tap "Finish part" when done');
+}
+
+// From the dims panel (popped up at photo 6): close it and keep shooting this part.
+function morePhotosFromPanel(){
+  clearTimeout(dimsAdvanceTimer);
+  document.getElementById('dimsPanel').style.display = 'none';
+  if(!isExtended()) toggleMorePhotos();
+  kickCameraSoon();                 // the panel paused the preview
+}
+
+// Drag-reorder: hand the part's existing shot numbers out again in the new order, and
+// rename the photos already in Drive to match (ford-part-<shot>-<epoch>... keeps its
+// epoch + any suffix, so grouping and sidecars are unaffected).
+async function applyReorder(order){
+  const slots = order.map(i => i.id).sort((a, b) => a - b);
+  const changes = order.map((it, k) => ({ it, to: slots[k] })).filter(c => c.it.id !== c.to);
+  if(!changes.length){ renderStrip(); return; }
+  if(changes.some(c => c.it.status === 'processing')){
+    toast('A photo is still uploading — try again in a moment', true); renderStrip(); return;
+  }
+  const inDrive = changes.filter(c => c.it.driveId);
+  if(inDrive.length && !accessToken){ toast('Not connected to Drive', true); renderStrip(); return; }
+  pauseUploads = true;                             // no queued photo starts uploading mid-renumber
+  const done = [];
+  try{
+    for(const c of inDrive){
+      c.name = c.it.driveName.replace(/^ford-part-\d+-/, `ford-part-${pad3(c.to)}-`);
+      await driveRename(c.it.driveId, c.name);
+      done.push(c);
+    }
+  }catch(e){
+    for(const c of done){                          // put back what was already renamed
+      try{ await driveRename(c.it.driveId, c.it.driveName); }catch(_){}
+    }
+    pauseUploads = false;
+    toast('Reorder failed: ' + (e.message || e), true);
+    renderStrip(); processQueue();
+    return;
+  }
+  for(const c of changes){
+    c.it.id = c.to;
+    if(c.name){
+      if(lastUpload && lastUpload.id === c.it.driveId) setLastUpload({ id: c.it.driveId, name: c.name });
+      c.it.driveName = c.name;
+    }
+  }
+  pauseUploads = false;
+  renderStrip(); processQueue();
+  toast('Photo order saved');
+}
+
+// Press and hold (~0.3 s) a thumbnail, then drag it sideways. Plain swipes still scroll.
+const HOLD_MS = 300;
+let stripDragging = false;   // upload progress must not redraw the strip under a finger
+function wireDrag(div, item){
+  let timer = null, start = null, drag = null;
+  const pt = e => (e.touches && e.touches[0]) || (e.changedTouches && e.changedTouches[0]) || e;
+
+  const cancelHold = () => { clearTimeout(timer); timer = null; };
+  const onDown = e => {
+    if(e.target.closest('.del-btn')) return;
+    const p = pt(e); start = { x: p.clientX, y: p.clientY };
+    timer = setTimeout(() => beginDrag(start), HOLD_MS);
+  };
+  const onMove = e => {
+    const p = pt(e);
+    if(!drag){
+      if(timer && start && Math.hypot(p.clientX - start.x, p.clientY - start.y) > 10) cancelHold();
+      return;
+    }
+    e.preventDefault();                            // we own this gesture -> no scrolling
+    drag.ghost.style.left = p.clientX + 'px';
+    drag.ghost.style.top = p.clientY + 'px';
+    // drop position = before the first movable sibling whose centre is right of the finger
+    const sibs = drag.movable.filter(d => d !== div);
+    let before = drag.tagDiv || null;              // never past the tape-tag photo
+    for(const d of sibs){
+      const r = d.getBoundingClientRect();
+      if(p.clientX < r.left + r.width / 2){ before = d; break; }
+    }
+    if(before !== div.nextSibling) div.parentNode.insertBefore(div, before || drag.after);
+    const sr = drag.strip.getBoundingClientRect();   // auto-scroll near the strip's edges
+    if(p.clientX < sr.left + 30) drag.strip.scrollLeft -= 8;
+    else if(p.clientX > sr.right - 30) drag.strip.scrollLeft += 8;
+  };
+  const onUp = () => {
+    cancelHold();
+    if(!drag) return;
+    const d = drag; drag = null;
+    stripDragging = false;
+    d.ghost.remove();
+    div.classList.remove('dragging');
+    const order = [...d.strip.querySelectorAll(`.thumb[data-part="${item.part}"]`)]
+      .map(el => queue.find(q => q.id === +el.dataset.id)).filter(Boolean);
+    applyReorder(order);
+  };
+  function beginDrag(p){
+    timer = null;
+    const strip = div.parentNode;
+    const all = [...strip.querySelectorAll(`.thumb[data-part="${item.part}"]`)];
+    const tagDiv = all.find(el => el.classList.contains('tag')) || null;
+    const lastOfPart = all[all.length - 1];
+    drag = {
+      strip, tagDiv,
+      movable: all.filter(el => el !== tagDiv),
+      // where "drop at the end" goes: just past this part's last thumbnail
+      after: lastOfPart.nextSibling,
+      ghost: document.createElement('div')
+    };
+    stripDragging = true;
+    drag.ghost.className = 'drag-ghost';
+    drag.ghost.innerHTML = `<img src="${item.thumbUrl}">`;
+    drag.ghost.style.left = p.x + 'px'; drag.ghost.style.top = p.y + 'px';
+    document.body.appendChild(drag.ghost);
+    div.classList.add('dragging');
+    try{ navigator.vibrate && navigator.vibrate(15); }catch(e){}
+  }
+  div.addEventListener('touchstart', onDown, { passive: true });
+  div.addEventListener('touchmove', onMove, { passive: false });
+  div.addEventListener('touchend', onUp);
+  div.addEventListener('touchcancel', onUp);
+  div.addEventListener('mousedown', e => {
+    onDown(e);
+    const mm = ev => onMove(ev);
+    const mu = () => { document.removeEventListener('mousemove', mm); document.removeEventListener('mouseup', mu); onUp(); };
+    document.addEventListener('mousemove', mm);
+    document.addEventListener('mouseup', mu);
+  });
+  div.addEventListener('contextmenu', e => e.preventDefault());   // long-press menu
+}
+
+let lastThumbTap = { id: null, t: 0 };
+function renderStrip(){
+  if(stripDragging) return;                        // redrawn when the drag ends
+  updateMoreBtn();
+  const strip = document.getElementById('strip');
+  strip.innerHTML = '';
+  stripGroups().forEach(group => group.forEach((item, k) => {
+    const div = document.createElement('div');
+    const current = item.part === partSeq;
+    // .uploaded -> green frame; .tag -> orange number (the tape-tag shot stays last)
+    div.className = 'thumb ' + item.status + (item.isTag ? ' tag' : '') + (item.isKey ? ' key' : '')
+                    + (current ? '' : ' oldpart');
+    div.dataset.id = item.id;
+    div.dataset.part = item.part;
+    const canDelete = item.status !== 'processing';
+    div.innerHTML = `<img src="${item.thumbUrl}"><div class="num">${k + 1}</div>`
+      + (item.isKey ? '<div class="star">★</div>' : '')
+      + `<div class="badge ${item.status}">${labelFor(item.status)}</div>`
+      + (canDelete ? '<div class="del-btn">&times;</div>' : '');
+    // double-tap = key photo (own timing: a dblclick event is unreliable on iOS)
+    div.addEventListener('click', e => {
+      if(e.target.closest('.del-btn')) return;
+      const now = Date.now();
+      if(now - (lastThumbTap.id === item.id ? lastThumbTap.t : 0) < 350){
+        lastThumbTap = { id: null, t: 0 };
+        setKeyPhoto(item);
+      }else{
+        lastThumbTap = { id: item.id, t: now };
+      }
+    });
+    if(item.status === 'error'){
+      div.onclick = ()=>{ item.status='queued'; item.errorMsg=null; renderStrip(); updateCounts(); processQueue(); };
+    }
+    if(canDelete){
+      const delBtn = div.querySelector('.del-btn');
+      delBtn.onclick = (e)=>{ e.stopPropagation(); deletePhoto(item); };
+    }
+    if(current && !item.isTag) wireDrag(div, item);
+    strip.appendChild(div);
+  }));
+}
+
+function labelFor(status){
+  switch(status){
+    case 'queued': return 'Queued';
+    case 'processing': return 'Working';
+    case 'ready': return 'Ready';
+    case 'uploaded': return 'Saved';
+    case 'error': return 'Retry';
+    default: return status;
+  }
+}
+
+function updateCounts(){
+  document.getElementById('cQueued').textContent = queue.filter(i=>i.status==='queued').length;
+  document.getElementById('cProc').textContent = queue.filter(i=>i.status==='processing').length;
+  document.getElementById('cDone').textContent = queue.filter(i=>i.status==='uploaded').length;
+  document.getElementById('cErr').textContent = queue.filter(i=>i.status==='error').length;
+  // visibility (not display) so the button never changes the layout's height
+  const dl = document.getElementById('downloadAllBtn');
+  dl.style.visibility = queue.length ? 'visible' : 'hidden';
+}
+
+async function downloadReady(){
+  const ready = queue.filter(i=>i.jpgBlob);
+  if(!ready.length){ toast('No processed photos yet', true); return; }
+
+  // iOS Safari ignores the download attribute and opens images in a tab instead.
+  // The share sheet gives a real "Save to Files" / "Save Image" option.
+  const files = ready.map(item => new File(
+    [item.jpgBlob],
+    `ford-part-${item.id}.jpg`,
+    { type: 'image/jpeg' }
+  ));
+
+  if(navigator.canShare && navigator.canShare({ files })){
+    try{
+      await navigator.share({ files });
+      ready.forEach(item => { if(item.status === 'ready') removeItem(item.id); });
+      return;
+    }catch(e){
+      if(e && e.name === 'AbortError') return; // user dismissed the sheet
+      // otherwise fall through to the classic download below
+    }
+  }
+
+  // Fallback for desktop browsers
+  ready.forEach((item, i)=>{
+    setTimeout(()=>{
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(item.jpgBlob);
+      a.download = `ford-part-${item.id}.jpg`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      if(item.status === 'ready'){ removeItem(item.id); }
+    }, i*250);
+  });
+}
+
+// ---------- source (inventory lot) ----------
+// Dave 2026-12-16 "add source in the phone app, prominent on the viewfinder screen, with
+// dropdown from desktop and editable". The list comes from Part Blaster: deploy_phone.py
+// publishes sources.json next to this page (recent + most-used first). Sources typed here are
+// kept on the phone too. The chosen source stays set across parts until changed, and rides on
+// each part's tag-photo name as -s<SOURCE> (encodeNote form), which the desktop puts in
+// Parts col J and the custom label. Blank = nothing written (the desktop's Source box applies).
+const SRC_KEY = 'partsCamSource';
+const SRC_TYPED_KEY = 'partsCamSourcesTyped';
+const SRC_DESK_KEY = 'partsCamSourcesDesk';
+const SRC_BUILTIN = ['China Grove', 'Corsicana', 'Ford', 'Forcey2', 'Ace3', 'Freeport', 'IL2',
+                     'GovPlanetNV', 'Pensacola'];
+
+function normSource(raw){
+  // same characters the desktop keeps in the custom label (ebay_trading.label_source).
+  // Casing is KEPT (Dave 2026-12-16 "I do not want all caps"); matching is case-insensitive.
+  return String(raw || '').replace(/[^A-Za-z0-9 &._\/\-+#,]/g, '')
+    .replace(/\s+/g, ' ').trim().slice(0, 40);
+}
+function listCasing(v){
+  // a typed 'pensacola' takes the casing Part Blaster's list uses ('Pensacola')
+  const u = v.toUpperCase();
+  return lsList(SRC_DESK_KEY).concat(SRC_BUILTIN).map(normSource).find(x => x.toUpperCase() === u) || v;
+}
+function lsList(key){
+  try{ const v = JSON.parse(localStorage.getItem(key) || '[]'); return Array.isArray(v) ? v : []; }
+  catch(e){ return []; }
+}
+function currentSource(){
+  try{ return normSource(localStorage.getItem(SRC_KEY) || ''); }catch(e){ return ''; }
+}
+function allSources(){
+  const out = [], seen = new Set();
+  const add = v => { v = normSource(v); if(v && !seen.has(v.toUpperCase())){ seen.add(v.toUpperCase()); out.push(v); } };
+  add(currentSource());
+  lsList(SRC_TYPED_KEY).forEach(add);      // typed on this phone, newest first
+  lsList(SRC_DESK_KEY).forEach(add);       // from Part Blaster (sources.json)
+  SRC_BUILTIN.forEach(add);
+  return out;
+}
+function renderSources(){
+  const sel = document.getElementById('srcSelect');
+  if(!sel) return;
+  const cur = currentSource();
+  sel.innerHTML = '';
+  const opt = (v, t) => { const o = document.createElement('option'); o.value = v; o.textContent = t; sel.appendChild(o); };
+  opt('', '— PICK SOURCE —');
+  allSources().forEach(v => opt(v, v));
+  opt('__new__', '+ NEW SOURCE…');
+  sel.value = [...sel.options].some(o => o.value === cur) ? cur
+    : ([...sel.options].find(o => o.value.toUpperCase() === cur.toUpperCase()) || {}).value || '';
+  document.getElementById('srcBar').classList.toggle('empty', !cur);
+}
+function setSource(raw){
+  let v = normSource(raw);
+  if(v) v = listCasing(v);
+  try{
+    localStorage.setItem(SRC_KEY, v);
+    if(v){
+      const U = v.toUpperCase();
+      const typed = lsList(SRC_TYPED_KEY).filter(x => normSource(x).toUpperCase() !== U);
+      if(!lsList(SRC_DESK_KEY).map(x => normSource(x).toUpperCase()).includes(U)) typed.unshift(v);   // remember new ones
+      localStorage.setItem(SRC_TYPED_KEY, JSON.stringify(typed.slice(0, 30)));
+    }
+  }catch(e){}
+  renderSources();
+}
+function openSourceEditor(prefill){
+  const inp = document.getElementById('srcInput');
+  document.getElementById('srcSelect').style.display = 'none';
+  inp.style.display = 'block';
+  inp.value = prefill;
+  const b = document.getElementById('srcEditBtn');
+  b.textContent = 'OK'; b.classList.add('ok');
+  inp.focus();
+  try{ inp.setSelectionRange(0, inp.value.length); }catch(e){}
+}
+function closeSourceEditor(save){
+  const inp = document.getElementById('srcInput');
+  if(inp.style.display === 'none') return;
+  inp.style.display = 'none';
+  document.getElementById('srcSelect').style.display = '';
+  const b = document.getElementById('srcEditBtn');
+  b.innerHTML = '&#9998; Edit'; b.classList.remove('ok');
+  if(save){
+    const v = normSource(inp.value);
+    if(v || inp.value.trim() === '') setSource(v);
+    if(v) toast(`Source: ${currentSource()}`);
+  }else{
+    renderSources();
+  }
+  inp.blur();
+}
+async function loadDesktopSources(){
+  try{
+    const res = await fetchWithTimeout(`sources.json?cb=${Date.now()}`, {cache: 'no-store'}, 15000);
+    if(!res.ok) return;
+    const d = await res.json();
+    const list = (d && Array.isArray(d.sources) ? d.sources : []).map(normSource).filter(Boolean);
+    if(list.length){
+      localStorage.setItem(SRC_DESK_KEY, JSON.stringify(list));
+      if(document.getElementById('srcInput').style.display === 'none'){
+        if(currentSource()) setSource(currentSource());   // v3.18.0's 'PENSACOLA' -> 'Pensacola'
+        else renderSources();
+      }
+    }
+  }catch(e){ /* offline / not published yet: the cached + built-in list still works */ }
+}
+function initSource(){
+  const sel = document.getElementById('srcSelect');
+  const inp = document.getElementById('srcInput');
+  const btn = document.getElementById('srcEditBtn');
+  renderSources();
+  sel.addEventListener('change', () => {
+    if(sel.value === '__new__'){ openSourceEditor(''); return; }
+    setSource(sel.value);
+    if(sel.value) toast(`Source: ${sel.value}`);
+    if(typeof reviveCamera === 'function') reviveCamera();   // a picker can stall iOS video
+  });
+  // pointerdown + preventDefault: tapping OK must not blur the box first
+  btn.addEventListener('pointerdown', e => e.preventDefault());
+  btn.addEventListener('click', () => {
+    if(inp.style.display === 'none') openSourceEditor(currentSource());
+    else closeSourceEditor(true);
+  });
+  inp.addEventListener('keydown', e => {
+    if(e.key === 'Enter'){ e.preventDefault(); closeSourceEditor(true); }
+    else if(e.key === 'Escape'){ e.preventDefault(); closeSourceEditor(false); }
+  });
+  inp.addEventListener('blur', () => setTimeout(() => closeSourceEditor(true), 120));
+  loadDesktopSources();
+}
+
+// ---------- init ----------
+window.addEventListener('load', async ()=>{
+  initSource();
+  startCamera();
+  const cfg = loadBackendConfig();
+  backendUrl = cfg.url;
+  appSecret = cfg.secret;
+  if(backendUrl) document.getElementById('backendUrlInput').value = backendUrl;
+  if(appSecret) document.getElementById('appSecretInput').value = appSecret;
+  if(backendUrl && appSecret){
+    fetchAccessToken();
+  } else {
+    document.getElementById('signInBtn').style.visibility = 'visible';
+  }
+  updateCounts();
+});
+</script>
+<div class="ask-wrap" id="askWrap">
+  <div class="ask-box">
+    <img class="ask-img" id="askImg" alt="">
+    <p id="askMsg"></p>
+    <div class="row">
+      <button class="btn btn-secondary" id="askNo">Cancel</button>
+      <button class="btn btn-danger" id="askYes">Delete</button>
+    </div>
+  </div>
+</div>
+</body>
+</html>
