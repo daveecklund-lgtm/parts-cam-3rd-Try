@@ -539,7 +539,7 @@ const PHOTOROOM_API_KEY = "sk_pr_claudemcp20260715_cc09a178cbf6cada50497481326a4
 // Cloud OCR for the Lookup tab. "helloworld" is OCR.space's shared demo key (rate-limited)
 // -- get your OWN free key (25k/mo) at https://ocr.space/ocrapi and replace it here.
 const OCRSPACE_API_KEY = "K88252189388957";
-const APP_VERSION = "v21";   // shown in the header subtitle so you can confirm the deployed version
+const APP_VERSION = "v22";   // shown in the header subtitle so you can confirm the deployed version
 const OUTPUT_SIZE = "1600x1600";
 const PADDING = "5%";
 const DRIVE_FOLDER_NAME = "Ford Parts Photos";
@@ -1693,6 +1693,8 @@ async function svSave(){
 let svViewMode = 'scan';
 let svBatch = { items: [], review: [] }, svBatchAt = 0;
 let svPickItem = null, svPickShelf = '';
+let svPickShelves = [];          // [{s:shelf, q:qty}] -- one part split over several shelves (12/20)
+let svAddingShelf = false;
 let svFixTarget = null, svFixShelf = '';
 let svShelfKeys = null, svLastShelf = '', svLastShelfN = 0;
 const SV_DONE_KEY = 'svBatchDone';
@@ -1763,10 +1765,55 @@ function svRenderBatch(){
 
 function svPick(id){
   svPickItem = svBatchList().find(it => it.id === id) || null;
-  svPickShelf = ''; svLastShelf = ''; svLastShelfN = 0;
+  svPickShelf = ''; svPickShelves = []; svAddingShelf = false; svLastShelf = ''; svLastShelfN = 0;
   svEl('svBShelf').value = '';
   svRenderBatch();
   if(svPickItem){ svSay('Point the camera at the shelf sign (or tap the shutter).'); svResume(); }
+}
+
+function svPickLabel(){
+  const L = svPickShelves;
+  if(L.length <= 1) return L.length ? L[0].s : '';
+  return L.map(x => x.s + ' X' + x.q).join(' & ');
+}
+function svShelvesHTML(){
+  const L = svPickShelves, q = +(svPickItem && svPickItem.q) || 1;
+  const waiting = !L.length || svAddingShelf;
+  let h = '';
+  if(L.length === 1 && !svAddingShelf) h += '<div class="sv-go">→ ' + svEsc(L[0].s) + '</div>';
+  if(L.length > 1){
+    const tot = L.reduce((a, x) => a + x.q, 0);
+    h += L.map((x, i) => '<div class="sv-row" style="align-items:center;"><div class="sv-go" style="flex:1;text-align:left;font-size:30px;margin:0;">→ ' + svEsc(x.s) + '</div>'
+         + '<button class="btn btn-secondary" onclick="svShelfQty(' + i + ',-1)">−</button>'
+         + '<div class="sv-qty" style="min-width:40px;text-align:center;">' + x.q + '</div>'
+         + '<button class="btn btn-secondary" onclick="svShelfQty(' + i + ',1)">+</button>'
+         + '<button class="sv-x" onclick="svShelfDrop(' + i + ')" aria-label="remove">✕</button></div>').join('')
+       + '<div class="sv-res' + (tot !== q ? '" style="color:var(--error)' : '') + '">' + tot + ' of ' + q + ' placed</div>';
+  }
+  if(waiting) h += '<div class="sv-go wait">Point at the ' + (L.length ? 'NEXT ' : '') + 'shelf sign…</div>'
+                 + (L.length ? '<button class="btn btn-secondary sv-big" onclick="svAddingShelf=false;svRenderPick();svPause();">Cancel extra shelf</button>' : '');
+  else {
+    h += '<button class="btn btn-primary sv-big" id="svBatchSaveBtn" onclick="svBatchSave()">Save → ' + svEsc(svPickLabel()) + '</button>';
+    if(q > 1) h += '<button class="btn btn-secondary sv-big" onclick="svAddShelf()">+ Another shelf (split the ' + q + ')</button>';
+    h += '<button class="btn btn-secondary sv-big" onclick="svPickShelves=[];svAddingShelf=false;svRenderPick();svResume();">Read again</button>';
+  }
+  return h;
+}
+function svAddShelf(){ svAddingShelf = true; svLastShelf = ''; svLastShelfN = 0; svRenderPick(); svSay('Point at the next shelf sign.'); svResume(); }
+function svShelfQty(i, d){ const x = svPickShelves[i]; if(!x) return; x.q = Math.max(1, x.q + d); svRenderPick(); }
+function svShelfDrop(i){ svPickShelves.splice(i, 1); if(svPickShelves.length === 1) svPickShelves[0].q = +(svPickItem.q) || 1; svRenderPick(); }
+function svAddPickShelf(shelf){
+  const q = +(svPickItem && svPickItem.q) || 1;
+  if(svPickShelves.some(x => x.s === shelf)){ toast(shelf + ' is already on the list', true); svAddingShelf = false; svRenderPick(); return; }
+  if(!svPickShelves.length){ svPickShelves = [{ s: shelf, q }]; }
+  else {                                   // new shelf takes 1 from the biggest so far
+    const big = svPickShelves.reduce((a, x) => x.q > a.q ? x : a, svPickShelves[0]);
+    if(big.q > 1) big.q -= 1;
+    svPickShelves.push({ s: shelf, q: 1 });
+  }
+  svAddingShelf = false;
+  svPickShelf = svPickLabel();
+  svRenderPick();
 }
 
 function svRenderPick(){
@@ -1777,11 +1824,7 @@ function svRenderPick(){
     + '<div><div class="sv-qty">QTY ' + svEsc(it.q) + ' — all on one shelf</div>'
     + '<div class="sv-pn">' + svEsc(it.pn) + '</div><div class="sv-ttl">' + svEsc(it.t) + '</div>'
     + '<div class="sv-ttl">listed ' + svEsc(it.d) + ' ' + svEsc(it.tm) + ' · <a href="https://www.ebay.com/itm/' + svEsc(it.id) + '" target="_blank" rel="noopener">eBay</a></div></div></div>'
-    + (svPickShelf
-        ? '<div class="sv-go">→ ' + svEsc(svPickShelf) + '</div>'
-          + '<button class="btn btn-primary sv-big" id="svBatchSaveBtn" onclick="svBatchSave()">Save → ' + svEsc(svPickShelf) + '</button>'
-          + '<button class="btn btn-secondary sv-big" onclick="svPickShelf=\'\';svRenderPick();svResume();">Read again</button>'
-        : '<div class="sv-go wait">Point at the shelf sign…</div>')
+    + svShelvesHTML()
     + '</div>';
 }
 
@@ -1807,7 +1850,7 @@ function svBuildShelves(){
   svShelfKeys = m;
 }
 function svWantShelf(){
-  return (svViewMode === 'batch' && svPickItem && !svPickShelf) || (svViewMode === 'review' && svFixTarget && !svFixShelf);
+  return (svViewMode === 'batch' && svPickItem && (!svPickShelves.length || svAddingShelf)) || (svViewMode === 'review' && svFixTarget && !svFixShelf);
 }
 // OCR text -> a known shelf. Live reads need the same shelf twice in a row; the shutter, once.
 function svShelfRead(text, shot){
@@ -1835,7 +1878,7 @@ function svShelfRead(text, shot){
 function svGotShelf(shelf){
   svBeep();
   svPause();
-  if(svViewMode === 'batch'){ svPickShelf = shelf; svRenderPick(); svSay('Got ' + shelf + ' — tap Save, or Read again.'); }
+  if(svViewMode === 'batch'){ svAddPickShelf(shelf); svSay('Got ' + shelf + ' — tap Save' + ((+svPickItem.q || 1) > 1 ? ', or + Another shelf to split the qty.' : '.')); }
   else { svFixShelf = shelf; svRenderReview(); svSay('Got ' + shelf + ' — tap Save change.'); }
 }
 async function svShelfShot(canvas){
@@ -1858,14 +1901,18 @@ function svTypedShelf(v){
   const shelf = known || svShortShelf(s).toUpperCase();
   if(svViewMode === 'batch'){
     if(!svPickItem){ toast('Tap a part first', true); return; }
-    svPickShelf = shelf; svRenderPick();
+    svAddPickShelf(shelf);
   } else if(svFixTarget){ svFixShelf = shelf; svRenderReview(); }
   svEl('svBShelf').value = '';
 }
 
 async function svBatchSave(){
-  const it = svPickItem, shelf = svPickShelf;
+  const it = svPickItem, shelf = svPickLabel();
   if(!it || !shelf) return;
+  if(svPickShelves.length > 1){
+    const tot = svPickShelves.reduce((a, x) => a + x.q, 0);
+    if(tot !== (+it.q || 1) && !confirm(tot + ' placed but the listing has ' + it.q + '. Save anyway?')) return;
+  }
   if(!accessToken){ toast('Connect Drive first', true); return; }
   const btn = svEl('svBatchSaveBtn'); if(btn){ btn.disabled = true; btn.textContent = 'Saving…'; }
   try{
@@ -1877,7 +1924,7 @@ async function svBatchSave(){
   svDoneSet(d);
   toast((it.pn || 'part') + ' → ' + shelf);
   svSay('Sent ' + (it.pn || 'part') + ' (qty ' + it.q + ') → ' + shelf + '. Part Blaster writes eBay + Excel in about a minute. Tap the next part.');
-  svPickItem = null; svPickShelf = '';
+  svPickItem = null; svPickShelf = ''; svPickShelves = []; svAddingShelf = false;
   svRenderBatch();
 }
 
