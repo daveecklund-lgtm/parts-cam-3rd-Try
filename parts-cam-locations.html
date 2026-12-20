@@ -501,7 +501,7 @@
       <span class="sv-state" id="svState">…</span>
     </div>
     <div class="sv-row">
-      <input type="text" id="svPn" placeholder="Part # (scans live, or type)" autocapitalize="characters"
+      <input type="text" id="svPn" placeholder="Part # or words (e.g. bearing 32210)" autocapitalize="characters"
              autocomplete="off" spellcheck="false" onfocus="svPause('editing')"
              onkeydown="if(event.key==='Enter'){ this.blur(); svLookup(this.value); }">
       <button class="btn btn-secondary" onclick="svCopy()">Copy</button>
@@ -539,7 +539,7 @@ const PHOTOROOM_API_KEY = "sk_pr_claudemcp20260715_cc09a178cbf6cada50497481326a4
 // Cloud OCR for the Lookup tab. "helloworld" is OCR.space's shared demo key (rate-limited)
 // -- get your OWN free key (25k/mo) at https://ocr.space/ocrapi and replace it here.
 const OCRSPACE_API_KEY = "K88252189388957";
-const APP_VERSION = "v22";   // shown in the header subtitle so you can confirm the deployed version
+const APP_VERSION = "v23";   // shown in the header subtitle so you can confirm the deployed version
 const OUTPUT_SIZE = "1600x1600";
 const PADDING = "5%";
 const DRIVE_FOLDER_NAME = "Ford Parts Photos";
@@ -1569,8 +1569,10 @@ function svLookup(text){
   if(locIndex[key]){ svHit(key, 'typed'); return; }
   svPause();
   if(!svBox){ svCur = null; svRenderCard(); }
-  const near = nearMatches(key, 4, false);
   const box = svEl('svChoices');
+  const words = svWordSearch(text);
+  if(words.length){ svRenderWords(text, words); return; }
+  const near = nearMatches(key, 4, false);
   if(near.length){
     const lab = document.createElement('div'); lab.className = 'lk-near-label';
     lab.textContent = '"' + text.trim() + '" is not in Excel or eBay. Close part #s (check the tag):';
@@ -1583,6 +1585,62 @@ function svLookup(text){
     });
   }
   svSay('"' + text.trim() + '" not found in Excel or eBay. Fix it and Find, or Skip ›.');
+}
+
+// Word search (Dave 2026-12-20: a part fell off the shelf, no tag -- "I need to find the location").
+// Every word typed must appear in the part # or a title (Excel rows + eBay listings in the index).
+let svWordIdx = null;
+function svBuildWords(){
+  if(svWordIdx || !locIndex) return;
+  svWordIdx = [];
+  for(const k in locIndex){
+    const e = locIndex[k];
+    const t = [e.pn || k].concat((e.r || []).map(r => r[3]), (e.l || []).map(l => l[2])).join(' | ').toUpperCase();
+    svWordIdx.push({ k, t, n: t.replace(/[^A-Z0-9]/g, '') });
+  }
+}
+function svWordSearch(q){
+  const toks = String(q || '').toUpperCase().split(/\s+/).map(x => x.trim()).filter(x => x.length >= 2);
+  if(!toks.length || !locIndex) return [];
+  if(toks.length === 1 && /[0-9]/.test(toks[0]) && !/[A-Z]{3,}/.test(toks[0])) {
+    // one number-ish token: only useful as a word search if it isn't a full part # miss
+    if(normPN(toks[0]).length > 6) return [];
+  }
+  svBuildWords();
+  const out = [];
+  for(const w of svWordIdx){
+    let ok = true, score = 0;
+    for(const tk of toks){
+      const a = w.t.indexOf(tk);
+      if(a >= 0){ score += (a === 0 || /[^A-Z0-9]/.test(w.t[a - 1])) ? 3 : 1; continue; }
+      const nk = tk.replace(/[^A-Z0-9]/g, '');
+      if(nk.length >= 3 && w.n.indexOf(nk) >= 0){ score += 1; continue; }
+      ok = false; break;
+    }
+    if(!ok) continue;
+    const e = locIndex[w.k];
+    if(e.loc) score += 2;
+    out.push({ k: w.k, e, score });
+  }
+  out.sort((a, b) => b.score - a.score);
+  return out;
+}
+function svRenderWords(text, hits){
+  const box = svEl('svChoices');
+  const show = hits.slice(0, 30);
+  let h = '<div class="lk-near-label">' + hits.length + ' match' + (hits.length === 1 ? '' : 'es') + ' for "' + svEsc(text.trim()) + '"'
+        + (hits.length > show.length ? ' — showing the best ' + show.length + ', add a word to narrow it' : '') + ' · tap one:</div>';
+  for(const m of show){
+    const e = m.e, r0 = (e.r || [])[0], l0 = (e.l || [])[0];
+    const title = (l0 && l0[2]) || (r0 && r0[3]) || '';
+    const qty = (e.r || []).reduce((a, r) => a + (+r[1] || 0), 0) || (e.l || []).reduce((a, l) => a + (+l[3] || 0), 0);
+    h += '<div class="sv-card" style="margin-top:8px;" onclick="svHit(\'' + svEsc(m.k) + '\', \'words\')">'
+       + '<div class="sv-head"><div class="sv-pn">' + svEsc(e.pn || m.k) + '</div><div class="sv-res">qty ' + svEsc(qty) + '</div></div>'
+       + '<div class="sv-shelf ' + (e.loc ? 'on' : 'none') + '" style="font-size:' + (e.loc ? '26' : '15') + 'px;">' + (e.loc ? svEsc(e.loc) : 'no shelf yet') + '</div>'
+       + '<div class="sv-ttl">' + svEsc(title) + '</div></div>';
+  }
+  box.innerHTML = h;
+  svSay('Tap the part that is yours to see its shelf and listings. Not there? Try other words.');
 }
 
 function svCopy(){
