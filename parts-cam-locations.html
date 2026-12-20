@@ -96,6 +96,29 @@
 
   /* ---- Lookup mode ---- */
   #lookupPanel{ margin:0 16px 12px; }
+  /* ---- Shelve tab (v20, Dave 2026-12-20) ---- */
+  #shelvePanel{ margin:0 16px 12px; }
+  .sv-bar{ display:flex; align-items:center; gap:10px; margin-bottom:8px; }
+  .sv-box{ flex:1; display:flex; align-items:center; gap:8px; font-family:'IBM Plex Mono',monospace; font-size:12.5px; color:var(--text); }
+  .sv-box input{ width:20px; height:20px; accent-color:var(--orange); }
+  .sv-state{ font-family:'IBM Plex Mono',monospace; font-size:11px; color:var(--text-dim); }
+  .sv-state.live{ color:var(--success); }
+  .sv-row{ display:flex; gap:6px; margin-top:8px; }
+  .sv-row input{ flex:1; min-width:0; padding:11px 12px; background:var(--panel-alt); border:1px solid var(--line); border-radius:9px; color:var(--text); font-family:'IBM Plex Mono',monospace; font-size:15px; text-transform:uppercase; }
+  .sv-row .btn{ width:auto; padding:11px 13px; }
+  .sv-card{ background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px; margin-top:10px; }
+  .sv-head{ display:flex; align-items:baseline; gap:8px; }
+  .sv-pn{ flex:1; font-family:'IBM Plex Mono',monospace; font-size:15px; color:var(--text); word-break:break-all; }
+  .sv-x{ background:none; border:none; color:var(--text-dim); font-size:20px; padding:0 4px; }
+  .sv-shelf{ font-family:'Oswald',sans-serif; font-weight:700; font-size:30px; line-height:1.1; margin-top:4px; }
+  .sv-shelf.on{ color:var(--success); }
+  .sv-shelf.none{ color:var(--orange); font-size:18px; }
+  .sv-shelf.miss{ color:var(--error); font-size:18px; }
+  .sv-t{ display:flex; align-items:flex-start; gap:8px; margin-top:7px; font-family:'IBM Plex Mono',monospace; font-size:11.5px; color:var(--text-dim); line-height:1.35; }
+  .sv-t input{ width:20px; height:20px; flex:none; accent-color:var(--orange); }
+  .sv-t a{ color:#8fb8ff; }
+  .sv-t b{ color:var(--text); font-weight:600; }
+  .sv-boxhead{ font-family:'IBM Plex Mono',monospace; font-size:11px; color:var(--text-dim); margin-top:10px; }
   .lk-result{ background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:20px 14px; text-align:center; }
   .lk-loc{ font-family:'Oswald',sans-serif; font-weight:700; font-size:46px; color:var(--text-dim); letter-spacing:0.02em; line-height:1; word-break:break-word; }
   .lk-loc.found{ color:var(--success); }
@@ -327,6 +350,7 @@
     <a class="mode-btn" href="index.html" style="text-decoration:none;line-height:1.6;">Camera</a>
     <button class="mode-btn active" data-mode="locations" onclick="setMode('locations')">Locations</button>
     <button class="mode-btn" data-mode="lookup" onclick="setMode('lookup')">Lookup</button>
+    <button class="mode-btn" data-mode="shelve" onclick="setMode('shelve')">Shelve</button>
     <button class="mode-btn" data-mode="manifest" onclick="setMode('manifest')">Manifest</button>
   </div>
 
@@ -432,6 +456,32 @@
     <div class="lk-status" id="lkStatus">Loading location index…</div>
   </div>
 
+  <div id="shelvePanel" style="display:none;">
+    <div class="sv-bar">
+      <label class="sv-box"><input type="checkbox" id="svBoxMode" onchange="svSetBox(this.checked)"> Box: scan many, all to one shelf</label>
+      <span class="sv-state" id="svState">…</span>
+    </div>
+    <div class="sv-row">
+      <input type="text" id="svPn" placeholder="Part # (scans live, or type)" autocapitalize="characters"
+             autocomplete="off" spellcheck="false" onfocus="svPause('editing')"
+             onkeydown="if(event.key==='Enter'){ this.blur(); svLookup(this.value); }">
+      <button class="btn btn-secondary" onclick="svCopy()">Copy</button>
+      <button class="btn btn-primary" onclick="svLookup(document.getElementById('svPn').value)">Find</button>
+    </div>
+    <div class="lk-choices" id="svChoices"></div>
+    <div id="svCard"></div>
+    <div id="svBoxList"></div>
+    <div class="sv-row">
+      <input type="text" id="svShelf" placeholder="Shelf (e.g. GC40)" autocapitalize="characters"
+             autocomplete="off" spellcheck="false">
+      <button class="btn btn-primary" id="svSaveBtn" onclick="svSave()">Save</button>
+    </div>
+    <div class="sv-row">
+      <button class="btn btn-secondary" id="svSkipBtn" style="flex:1;" onclick="svSkip()">Skip ›</button>
+    </div>
+    <div class="lk-status" id="svStatus">Hold a part # tag in the frame — it reads on its own.</div>
+  </div>
+
   <footer>
     <button class="btn btn-google" id="signInBtn" onclick="signIn()" style="display:none;">
       <svg width="16" height="16" viewBox="0 0 48 48"><path fill="#4285F4" d="M45.12 24.5c0-1.56-.14-3.06-.4-4.5H24v9h11.8c-.51 2.75-2.06 5.08-4.39 6.64v5.52h7.09c4.15-3.82 6.62-9.45 6.62-16.66z"/><path fill="#34A853" d="M24 46c5.94 0 10.92-1.97 14.56-5.34l-7.09-5.52c-1.97 1.32-4.5 2.1-7.47 2.1-5.74 0-10.6-3.87-12.34-9.06H4.34v5.7C7.96 41.07 15.4 46 24 46z"/><path fill="#FBBC05" d="M11.66 28.18c-.44-1.32-.68-2.72-.68-4.18s.24-2.86.68-4.18v-5.7H4.34C2.85 16.97 2 20.36 2 24s.85 7.03 2.34 9.88l7.32-5.7z"/><path fill="#EA4335" d="M24 10.75c3.23 0 6.13 1.11 8.41 3.29l6.31-6.31C34.91 4.18 29.93 2 24 2 15.4 2 7.96 6.93 4.34 14.12l7.32 5.7c1.74-5.19 6.6-9.07 12.34-9.07z"/></svg>
@@ -449,7 +499,7 @@ const PHOTOROOM_API_KEY = "sk_pr_claudemcp20260715_cc09a178cbf6cada50497481326a4
 // Cloud OCR for the Lookup tab. "helloworld" is OCR.space's shared demo key (rate-limited)
 // -- get your OWN free key (25k/mo) at https://ocr.space/ocrapi and replace it here.
 const OCRSPACE_API_KEY = "K88252189388957";
-const APP_VERSION = "v19";   // shown in the header subtitle so you can confirm the deployed version
+const APP_VERSION = "v20";   // shown in the header subtitle so you can confirm the deployed version
 const OUTPUT_SIZE = "1600x1600";
 const PADDING = "5%";
 const DRIVE_FOLDER_NAME = "Ford Parts Photos";
@@ -640,7 +690,7 @@ function newPart(){
 window.addEventListener('DOMContentLoaded', () => {
   const want = (location.hash || '').replace('#', '');
   // 'parts' is deliberately not accepted: that camera is superseded by index.html.
-  try{ setMode(want === 'lookup' || want === 'manifest' ? want : 'locations'); }catch(e){}
+  try{ setMode(want === 'lookup' || want === 'manifest' || want === 'shelve' ? want : 'locations'); }catch(e){}
 });
 
 // Same tap-to-update behaviour as the camera page: GitHub Pages caches for 10 minutes
@@ -680,6 +730,7 @@ function setMode(m){
   });
   const isLoc = (m === 'locations');
   const isLook = (m === 'lookup');
+  const isShelve = (m === 'shelve');
   const isParts = (m === 'parts');
   const isMf = (m === 'manifest');
   document.getElementById('mfPanel').style.display = isMf ? 'block' : 'none';
@@ -689,15 +740,18 @@ function setMode(m){
   document.getElementById('locCount').style.display  = isLoc ? 'block' : 'none';
   document.getElementById('locFinishBtn').style.display = isLoc ? 'flex' : 'none';
   document.getElementById('lookupPanel').style.display = isLook ? 'block' : 'none';
-  // hide the parts-capture chrome while looking up
-  document.querySelector('.tally').style.display = isLook ? 'none' : 'flex';
-  document.getElementById('strip').style.display = isLook ? 'none' : 'flex';
-  document.querySelector('footer').style.display = isLook ? 'none' : 'flex';
+  document.getElementById('shelvePanel').style.display = isShelve ? 'block' : 'none';
+  // hide the parts-capture chrome while looking up / shelving
+  const noChrome = isLook || isShelve;
+  document.querySelector('.tally').style.display = noChrome ? 'none' : 'flex';
+  document.getElementById('strip').style.display = noChrome ? 'none' : 'flex';
+  document.querySelector('footer').style.display = noChrome ? 'none' : 'flex';
   document.querySelector('.brand small').textContent =
-    (isMf ? 'INVENTORY MANIFEST' : isLook ? 'LOCATION LOOKUP' : (isLoc ? 'SHELF LOCATION UPDATE' : 'FORD OEM · LABEL CAPTURE')) + ' · ' + APP_VERSION;
+    (isMf ? 'INVENTORY MANIFEST' : isShelve ? 'SHELVE PARTS' : isLook ? 'LOCATION LOOKUP' : (isLoc ? 'SHELF LOCATION UPDATE' : 'FORD OEM · LABEL CAPTURE')) + ' · ' + APP_VERSION;
   updateLocUI();
   renderStrip(); updateCounts();
   if(isLook){ loadLocationIndex(); showLookupResult('', null); }
+  if(isShelve){ loadLocationIndex(); svStart(); }
   sizeViewfinder();
 }
 
@@ -712,7 +766,7 @@ function updateLocUI(){
   if(ti){
     if(mode === 'locations'){
       ti.innerHTML = (locBatchN > 0) ? ('▲ ' + locBatchN + ' PART(S) — TAP 📍') : '▲ SHOOT PARTS';
-    } else if(mode === 'lookup'){ ti.innerHTML = '▲ PART #'; }
+    } else if(mode === 'lookup' || mode === 'shelve'){ ti.innerHTML = '▲ PART #'; }
     else if(mode === 'manifest'){ ti.innerHTML = '▲ ONE PHOTO PER PART · QTY ' + mfQty; }
     else { ti.innerHTML = '▲ TOP'; }
   }
@@ -736,6 +790,7 @@ function capturePhoto(){
   canvas.height = video.videoHeight;
   canvas.getContext('2d').drawImage(video, 0, 0);
   if(mode === 'lookup'){ runLookupOCR(canvas); return; }
+  if(mode === 'shelve'){ svShutter(canvas); return; }
   canvas.toBlob((blob)=>{
     if(mode === 'locations'){ addBatchPart(blob); }
     else if(mode === 'manifest'){ addManifestShot(blob); }
@@ -912,16 +967,16 @@ function _confusableOnly(a, b){
 // Shelved parts a bad read may have MEANT. Suggestions only -- see the file header:
 // 16.6% of genuinely unshelved parts draw a distance-1 neighbour, so these prompt you
 // to check the tag, they are never an answer, and they are never auto-selected.
-function nearMatches(raw, limit){
+function nearMatches(raw, limit, onlyShelved){
   const key = normPN(raw);
   if(!key || key.length < 6 || !locIndex || !locBuckets) return [];
-  if(locIndex[key]) return [];                              // exact hit: no guessing needed
+  if(locIndex[key] && (!onlyShelved || locIndex[key].loc)) return [];   // exact hit: no guessing needed
   for(const maxd of [1, 2]){                                // only widen when 1 finds nothing
     const hits = [];
     for(const L of [key.length - 1, key.length, key.length + 1]){
       for(const k of (locBuckets[L] || [])){
         const d = _boundedLev(key, k, maxd);
-        if(d <= maxd) hits.push({ k: k, d: d, tier: _confusableOnly(key, k) ? 0 : 1 });
+        if(d <= maxd && (!onlyShelved || locIndex[k].loc)) hits.push({ k: k, d: d, tier: _confusableOnly(key, k) ? 0 : 1 });
       }
     }
     if(hits.length){
@@ -936,7 +991,7 @@ function nearMatches(raw, limit){
 function findLocation(raw){
   // EXACT match only (Dave: "it needs to be exact") -- never guess a nearby part #.
   const key = normPN(raw);
-  if(!key || !locIndex || !locIndex[key]) return null;
+  if(!key || !locIndex || !locIndex[key] || !locIndex[key].loc) return null;   // v2 index also lists unshelved parts
   return { entry: locIndex[key], pn: locIndex[key].pn || key };
 }
 
@@ -947,7 +1002,7 @@ function renderNearMatches(box, choices){
   let near = [], src = '';
   const byLen = choices.slice().sort((a, b) => b.key.length - a.key.length);
   for(const ch of byLen){
-    near = nearMatches(ch.key, 3);
+    near = nearMatches(ch.key, 3, true);
     if(near.length){ src = ch.display; break; }
   }
   if(!near.length) return;
@@ -1254,6 +1309,329 @@ async function runLookupOCR(canvas){
     if(st) st.textContent = raw ? ('Read: "' + raw + '" — no part # found. Type it below.')
                                 : 'Couldn\'t read — type the part # below.';
   }
+}
+
+// ---------- mode: Shelve (v20, Dave 2026-12-20) ----------
+// "put a part in the viewfinder and have it pull it up and allow to enter a location in ebay
+// and excel w/o taking a photo" + "scan an entire box all to the same shelf".
+// Live read: on-device Tesseract on the centre band of the video, every frame it can manage
+// (free, no OCR.space quota). Only an EXACT part # in the index counts -- never a guess.
+// The shutter still works for hard tags (cloud OCR, then tap the right line).
+// A part that already has a shelf is SHOWN with links to its listings, never changed here.
+// Saving writes ford-loc-<ms>-<n>.json to Drive; Part Blaster applies it to Excel + eBay
+// within about a minute (phone_locs.py).
+let svPaused = false, svBox = false, svRunning = false, svCur = null;
+let svBoxItems = [];               // [{key, pn, entry, sel:{rows:Set, items:Set}}]
+let svIgnore = {};                 // key -> ms: don't re-read the part you just saved/skipped
+let svLastHit = 0;
+
+function svEl(id){ return document.getElementById(id); }
+function svEsc(t){ return String(t == null ? '' : t).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function svSetState(t, live){ const e = svEl('svState'); if(e){ e.textContent = t; e.classList.toggle('live', !!live); } }
+function svSay(t){ const e = svEl('svStatus'); if(e) e.textContent = t; }
+
+function svSetBox(on){
+  svBox = !!on;
+  svCur = null; svEl('svCard').innerHTML = '';
+  svBoxItems = []; svRenderBox();
+  svEl('svSaveBtn').textContent = svBox ? 'Save box' : 'Save';
+  svEl('svSkipBtn').textContent = svBox ? 'Remove last' : 'Skip ›';
+  svSay(svBox ? 'Box mode: scan each part — they stack up below. Then type the shelf and Save box.'
+              : 'Hold a part # tag in the frame — it reads on its own.');
+  svResume();
+}
+
+function svPause(why){ svPaused = true; svSetState(why === 'editing' ? 'paused (typing)' : 'paused'); }
+function svResume(){ svPaused = false; svSetState('scanning…', true); }
+
+function svStart(){
+  svResume();
+  if(svRunning) return;
+  svRunning = true;
+  svLoop();
+}
+
+// Centre band of the live video (where the ▲ PART # bracket is), upscaled + black-on-white.
+function svFrame(){
+  const v = svEl('video');
+  if(!v || !v.videoWidth) return null;
+  const W = v.videoWidth, H = v.videoHeight;
+  const cw = Math.round(W * 0.8), ch = Math.round(H * 0.32);
+  const sx = Math.round((W - cw) / 2), sy = Math.round((H - ch) / 2);
+  const scale = Math.min(2.5, Math.max(1, 1300 / cw));
+  const w = Math.round(cw * scale), h = Math.round(ch * scale);
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const ctx = c.getContext('2d');
+  ctx.drawImage(v, sx, sy, cw, ch, 0, 0, w, h);
+  try{
+    const img = ctx.getImageData(0, 0, w, h), d = img.data;
+    const gray = new Uint8ClampedArray(w * h);
+    for(let i = 0, p = 0; i < d.length; i += 4, p++) gray[p] = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+    const thr = _otsu(gray);
+    for(let i = 0, p = 0; i < d.length; i += 4, p++){ const x = gray[p] > thr ? 255 : 0; d[i] = d[i + 1] = d[i + 2] = x; }
+    ctx.putImageData(img, 0, 0);
+  }catch(e){}
+  return c;
+}
+
+// Every part-number-looking string in an OCR result (whole lines + single tokens).
+function svCandidates(text){
+  const out = [], seen = new Set();
+  for(const line of String(text || '').toUpperCase().split(/[\r\n]+/)){
+    const lk = normPN(line);
+    if(lk.length >= 4 && lk.length <= 16 && /[0-9]/.test(lk) && !seen.has(lk)){ seen.add(lk); out.push({ display: line.trim(), key: lk }); }
+    for(const t of (line.match(/[A-Z0-9][A-Z0-9\-]{3,}/g) || [])){
+      const a = normPN(t);
+      if(a.length >= 4 && /[0-9]/.test(a) && !seen.has(a)){ seen.add(a); out.push({ display: t, key: a }); }
+    }
+  }
+  return out;
+}
+
+async function svLoop(){
+  let worker = null;
+  while(mode === 'shelve'){
+    if(svPaused || document.hidden || !locIndex){ await new Promise(r => setTimeout(r, 300)); continue; }
+    try{
+      if(!worker){ svSetState('starting reader…'); worker = await getOcrWorker(); svSetState('scanning…', true); }
+      const c = svFrame();
+      if(!c){ await new Promise(r => setTimeout(r, 300)); continue; }
+      const { data } = await worker.recognize(c);
+      if(mode !== 'shelve' || svPaused) continue;
+      const now = Date.now();
+      const hit = svCandidates(data && data.text).find(ch => locIndex[ch.key] && !(svIgnore[ch.key] > now));
+      if(hit) svHit(hit.key, 'scan');
+    }catch(e){
+      svSetState('reader error — type the part #');
+      await new Promise(r => setTimeout(r, 1500));
+    }
+    await new Promise(r => setTimeout(r, 120));
+  }
+  svRunning = false;
+}
+
+function svBeep(){ try{ if(navigator.vibrate) navigator.vibrate(60); }catch(e){} try{ playShutterSound(); }catch(e){} }
+
+// A part # that is in the index (exact) was found.
+function svHit(key, how){
+  const entry = locIndex && locIndex[key];
+  if(!entry) return;
+  const pn = entry.pn || key;
+  svEl('svPn').value = pn;
+  svEl('svChoices').innerHTML = '';
+  if(svBox){
+    if(svBoxItems.some(it => it.key === key)){ svIgnore[key] = Date.now() + 3000; return; }
+    svBoxItems.push(svItem(key, entry));
+    svIgnore[key] = Date.now() + 4000;
+    svBeep(); flashLoc(String(svBoxItems.length));
+    svRenderBox();
+    svSay(svBoxItems.length + ' part(s) in the box · last: ' + pn + (entry.loc ? ' (already on ' + entry.loc + ')' : ''));
+    return;
+  }
+  svCur = svItem(key, entry);
+  svPause();
+  svSetState('found', true);
+  svBeep();
+  svRenderCard();
+  svSay(entry.loc ? 'Already on a shelf — shown only, nothing to change. Skip › for the next part.'
+                  : 'Tick where it goes, type the shelf, Save. Wrong part? Fix the part # above and Find.');
+}
+
+function svItem(key, entry){
+  const sel = { rows: new Set(), items: new Set() };
+  const rs = entry.r || [], ls = entry.l || [];
+  if(!entry.loc){                       // Dave: "let me pick" -- one of a kind is pre-ticked
+    if(rs.length === 1) sel.rows.add(rs[0][0]);
+    if(ls.length === 1) sel.items.add(ls[0][0]);
+  }
+  return { key, pn: entry.pn || key, entry, sel };
+}
+
+function svTargetsHTML(it, idx){
+  const e = it.entry, rs = e.r || [], ls = e.l || [];
+  let h = '';
+  if(e.loc){
+    h += '<div class="sv-shelf on">ON ' + svEsc(e.loc) + '</div>';
+    for(const l of ls) h += '<div class="sv-t">eBay · ' + svEsc(l[1] || 'no shelf') + ' · <a href="https://www.ebay.com/itm/' + svEsc(l[0]) + '" target="_blank" rel="noopener">' + svEsc(l[2]) + '</a></div>';
+    for(const r of rs) h += '<div class="sv-t">Excel row ' + svEsc(r[0]) + ' · qty ' + svEsc(r[1]) + ' · ' + svEsc(r[2] || 'no shelf') + '</div>';
+    if(!ls.length) h += '<div class="sv-t">no live eBay listing found</div>';
+    return h;
+  }
+  h += '<div class="sv-shelf none">NO SHELF YET — tick where it goes</div>';
+  for(const l of ls){
+    const on = it.sel.items.has(l[0]) ? ' checked' : '';
+    h += '<label class="sv-t"><input type="checkbox" data-i="' + idx + '" data-k="items" data-v="' + svEsc(l[0]) + '"' + on + ' onchange="svTick(this)">'
+       + '<span><b>eBay</b> · ' + svEsc(l[3]) + ' avail · <a href="https://www.ebay.com/itm/' + svEsc(l[0]) + '" target="_blank" rel="noopener">' + svEsc(l[2]) + '</a></span></label>';
+  }
+  for(const r of rs){
+    const on = it.sel.rows.has(r[0]) ? ' checked' : '';
+    h += '<label class="sv-t"><input type="checkbox" data-i="' + idx + '" data-k="rows" data-v="' + svEsc(r[0]) + '"' + on + ' onchange="svTick(this)">'
+       + '<span><b>Excel</b> row ' + svEsc(r[0]) + ' · qty ' + svEsc(r[1]) + ' · ' + svEsc(r[3]) + '</span></label>';
+  }
+  if(!ls.length) h += '<div class="sv-t">no live eBay listing found</div>';
+  if(!rs.length) h += '<div class="sv-t">no Excel row with qty</div>';
+  return h;
+}
+
+function svTick(cb){
+  const i = cb.dataset.i, k = cb.dataset.k;
+  const it = (i === 'cur') ? svCur : svBoxItems[+i];
+  if(!it) return;
+  const v = k === 'rows' ? parseInt(cb.dataset.v, 10) : cb.dataset.v;
+  if(cb.checked) it.sel[k].add(v); else it.sel[k].delete(v);
+}
+
+function svRenderCard(){
+  const box = svEl('svCard');
+  if(!svCur){ box.innerHTML = ''; return; }
+  box.innerHTML = '<div class="sv-card"><div class="sv-head"><div class="sv-pn">' + svEsc(svCur.pn) + '</div></div>'
+                + svTargetsHTML(svCur, 'cur') + '</div>';
+}
+
+function svRenderBox(){
+  const box = svEl('svBoxList');
+  if(!svBox || !svBoxItems.length){ box.innerHTML = svBox ? '<div class="sv-boxhead">Box is empty — scan the parts.</div>' : ''; return; }
+  const news = svBoxItems.filter(it => !it.entry.loc).length;
+  let h = '<div class="sv-boxhead">' + svBoxItems.length + ' in box · ' + news + ' get the shelf · '
+        + (svBoxItems.length - news) + ' already shelved (shown only)</div>';
+  svBoxItems.forEach((it, i) => {
+    h += '<div class="sv-card"><div class="sv-head"><div class="sv-pn">' + svEsc(it.pn) + '</div>'
+       + '<button class="sv-x" onclick="svRemove(' + i + ')" aria-label="remove">✕</button></div>'
+       + svTargetsHTML(it, i) + '</div>';
+  });
+  box.innerHTML = h;
+}
+
+function svRemove(i){ const it = svBoxItems.splice(i, 1)[0]; if(it) svIgnore[it.key] = Date.now() + 5000; svRenderBox(); }
+
+function svSkip(){
+  if(svBox){
+    if(svBoxItems.length) svRemove(svBoxItems.length - 1);
+    svResume();
+    return;
+  }
+  if(svCur) svIgnore[svCur.key] = Date.now() + 5000;
+  svCur = null; svRenderCard();
+  svEl('svPn').value = ''; svEl('svChoices').innerHTML = '';
+  svSay('Skipped. Hold the next part # in the frame.');
+  svResume();
+}
+
+// Typed / corrected part # ("if it scans wrong").
+function svLookup(text){
+  const key = normPN(text);
+  svEl('svChoices').innerHTML = '';
+  if(!key){ svResume(); return; }
+  if(!locIndex){ loadLocationIndex(); svSay('Loading the part index… try again in a moment.'); return; }
+  if(locIndex[key]){ svHit(key, 'typed'); return; }
+  svPause();
+  if(!svBox){ svCur = null; svRenderCard(); }
+  const near = nearMatches(key, 4, false);
+  const box = svEl('svChoices');
+  if(near.length){
+    const lab = document.createElement('div'); lab.className = 'lk-near-label';
+    lab.textContent = '"' + text.trim() + '" is not in Excel or eBay. Close part #s (check the tag):';
+    box.appendChild(lab);
+    near.forEach(m => {
+      const b = document.createElement('button'); b.className = 'lk-choice near';
+      b.textContent = m.pn + (m.entry.loc ? ' → ' + m.entry.loc : ' · no shelf');
+      b.onclick = () => svHit(m.key, 'picked');
+      box.appendChild(b);
+    });
+  }
+  svSay('"' + text.trim() + '" not found in Excel or eBay. Fix it and Find, or Skip ›.');
+}
+
+function svCopy(){
+  const t = (svEl('svPn').value || '').trim();
+  if(!t){ toast('No part # to copy', true); return; }
+  const done = () => toast('Copied ' + t);
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(t).then(done, () => svCopyOld(t, done));
+  } else svCopyOld(t, done);
+}
+function svCopyOld(t, done){
+  const ta = document.createElement('textarea'); ta.value = t; ta.style.position = 'fixed'; ta.style.opacity = '0';
+  document.body.appendChild(ta); ta.select();
+  try{ document.execCommand('copy'); done(); }catch(e){ toast('Copy failed', true); }
+  ta.remove();
+}
+
+// Shutter in Shelve mode: cloud read for hard tags, then tap the right line.
+async function svShutter(canvas){
+  svPause();
+  svSay('Reading…');
+  await loadLocationIndex();
+  let choices = [];
+  try{ const bc = await backendOCR(canvas); if(bc && bc.length) choices = bc; }catch(e){}
+  if(!choices.length){
+    try{
+      const rs = await Promise.allSettled([cloudOCR(fullForOCR(canvas), 2), cloudOCR(cropForOCR(canvas), 2)]);
+      choices = svCandidates(rs.filter(r => r.status === 'fulfilled').map(r => r.value).join('\n'));
+    }catch(e){}
+  }
+  const hit = choices.find(ch => locIndex && locIndex[ch.key]);
+  if(hit){ svHit(hit.key, 'photo'); return; }
+  const box = svEl('svChoices'); box.innerHTML = '';
+  if(!choices.length){ svSay("Couldn't read it — type the part # above."); return; }
+  const lab = document.createElement('div'); lab.className = 'lk-choices-label';
+  lab.textContent = 'Not in Excel or eBay as read. Tap a line to edit it:';
+  box.appendChild(lab);
+  choices.slice(0, 8).forEach(ch => {
+    const b = document.createElement('button'); b.className = 'lk-choice';
+    b.textContent = ch.display;
+    b.onclick = () => { svEl('svPn').value = ch.display; svEl('svPn').focus(); };
+    box.appendChild(b);
+  });
+  svSay('Fix the part # above and tap Find.');
+}
+
+async function svQueueOne(it, shelf, n){
+  if(!driveFolderId){ driveFolderId = await ensureDriveFolder(); }
+  const stamp = Date.now();
+  const body = { part_number: it.pn, loc: shelf, rows: [...it.sel.rows], items: [...it.sel.items],
+                 queued_ms: stamp, src: svBox ? 'box' : 'shelve' };
+  const metadata = { name: `ford-loc-${stamp}-${n}.json`, parents: [driveFolderId] };
+  const form = new FormData();
+  form.append('metadata', new Blob([JSON.stringify(metadata)], {type:'application/json'}));
+  form.append('file', new Blob([JSON.stringify(body, null, 2)], {type:'application/json'}));
+  const res = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart', {
+    method: 'POST', headers: { Authorization: `Bearer ${accessToken}` }, body: form
+  });
+  if(!res.ok){
+    if(res.status === 401){ handleDriveAuthFailure(); }
+    throw new Error('Drive ' + res.status);
+  }
+  if(locIndex[it.key]) locIndex[it.key].loc = shelf;     // show it as shelved from now on
+}
+
+async function svSave(){
+  const shelf = (svEl('svShelf').value || '').replace(/\s+/g, ' ').trim().toUpperCase();
+  if(!shelf){ toast('Type the shelf first', true); svEl('svShelf').focus(); return; }
+  if(!accessToken){ toast('Connect Drive first', true); return; }
+  const list = svBox ? svBoxItems : (svCur ? [svCur] : []);
+  const todo = list.filter(it => !it.entry.loc && (it.sel.rows.size || it.sel.items.size));
+  const unticked = list.filter(it => !it.entry.loc && !it.sel.rows.size && !it.sel.items.size);
+  if(!todo.length){
+    toast(list.length ? (unticked.length ? 'Tick at least one eBay listing or Excel row' : 'Already shelved — nothing to change') : 'Scan a part first', true);
+    return;
+  }
+  const btn = svEl('svSaveBtn'); btn.disabled = true; btn.textContent = 'Saving…';
+  let ok = 0, fail = 0;
+  for(let i = 0; i < todo.length; i++){
+    try{ await svQueueOne(todo[i], shelf, i + 1); ok++; }
+    catch(e){ console.error(e); fail++; }
+  }
+  btn.disabled = false; btn.textContent = svBox ? 'Save box' : 'Save';
+  if(fail){ toast(`Saved ${ok}, ${fail} failed — tap Save again`, true); return; }
+  toast(`${ok} part(s) → ${shelf}`);
+  svSay(`Sent ${ok} part(s) to ${shelf}` + (unticked.length ? ` (${unticked.length} with nothing ticked left out)` : '')
+        + ` · Part Blaster writes eBay + Excel in about a minute.`);
+  for(const it of list) svIgnore[it.key] = Date.now() + 5000;
+  svCur = null; svRenderCard();
+  svBoxItems = []; svRenderBox();
+  svEl('svPn').value = '';
+  svResume();
 }
 
 function handlePartShot(blob){
