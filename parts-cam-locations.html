@@ -542,7 +542,7 @@ const PHOTOROOM_API_KEY = "sk_pr_claudemcp20260715_cc09a178cbf6cada50497481326a4
 // Cloud OCR for the Lookup tab. "helloworld" is OCR.space's shared demo key (rate-limited)
 // -- get your OWN free key (25k/mo) at https://ocr.space/ocrapi and replace it here.
 const OCRSPACE_API_KEY = "K88252189388957";
-const APP_VERSION = "v26";   // shown in the header subtitle so you can confirm the deployed version
+const APP_VERSION = "v27";   // shown in the header subtitle so you can confirm the deployed version
 const OUTPUT_SIZE = "1600x1600";
 const PADDING = "5%";
 const DRIVE_FOLDER_NAME = "Ford Parts Photos";
@@ -1438,12 +1438,12 @@ async function svLoop(){
     if(svPaused || document.hidden || !locIndex){ await new Promise(r => setTimeout(r, 300)); continue; }
     try{
       if(!worker){ svSetState('starting reader…'); worker = await getOcrWorker(); svSetState('scanning…', true); }
-      if(svViewMode !== 'scan' && !svWantShelf()){ await new Promise(r => setTimeout(r, 300)); continue; }
+      // v27 (Dave 12/21): shelf signs are read ONLY when the shutter is pressed (live reads gave false shelves)
+      if(svViewMode !== 'scan'){ await new Promise(r => setTimeout(r, 300)); continue; }
       const c = svFrame(svViewMode !== 'scan');
       if(!c){ await new Promise(r => setTimeout(r, 300)); continue; }
       const { data } = await worker.recognize(c);
       if(mode !== 'shelve' || svPaused) continue;
-      if(svViewMode !== 'scan'){ svShelfRead(data && data.text, false); await new Promise(r => setTimeout(r, 120)); continue; }
       const now = Date.now();
       const hit = svCandidates(data && data.text).find(ch => locIndex[ch.key] && !(svIgnore[ch.key] > now));
       if(hit) svHit(hit.key, 'scan');
@@ -1834,7 +1834,7 @@ function svPick(id){
   svPickShelf = ''; svPickShelves = []; svAddingShelf = false; svLastShelf = ''; svLastShelfN = 0;
   svEl('svBShelf').value = '';
   svRenderBatch();
-  if(svPickItem){ svSay('Point the camera at the shelf sign (or tap the shutter).'); svResume(); }
+  if(svPickItem){ svSay('Point at the shelf sign and tap the shutter.'); svResume(); }
 }
 
 function svPickLabel(){
@@ -1856,7 +1856,7 @@ function svShelvesHTML(){
          + '<button class="sv-x" onclick="svShelfDrop(' + i + ')" aria-label="remove">✕</button></div>').join('')
        + '<div class="sv-res' + (tot !== q ? '" style="color:var(--error)' : '') + '">' + tot + ' of ' + q + ' placed</div>';
   }
-  if(waiting) h += '<div class="sv-go wait">Point at the ' + (L.length ? 'NEXT ' : '') + 'shelf sign…</div>'
+  if(waiting) h += '<div class="sv-go wait">Point at the ' + (L.length ? 'NEXT ' : '') + 'shelf sign and tap the shutter…</div>'
                  + (L.length ? '<button class="btn btn-secondary sv-big" onclick="svAddingShelf=false;svRenderPick();svPause();">Cancel extra shelf</button>' : '');
   else {
     h += '<button class="btn btn-primary sv-big" id="svBatchSaveBtn" onclick="svBatchSave()">Save → ' + svEsc(svPickLabel()) + '</button>';
@@ -1865,7 +1865,7 @@ function svShelvesHTML(){
   }
   return h;
 }
-function svAddShelf(){ svAddingShelf = true; svLastShelf = ''; svLastShelfN = 0; svRenderPick(); svSay('Point at the next shelf sign.'); svResume(); }
+function svAddShelf(){ svAddingShelf = true; svLastShelf = ''; svLastShelfN = 0; svRenderPick(); svSay('Point at the next shelf sign and tap the shutter.'); svResume(); }
 function svShelfQty(i, d){ const x = svPickShelves[i]; if(!x) return; x.q = Math.max(1, x.q + d); svRenderPick(); }
 function svShelfDrop(i){ svPickShelves.splice(i, 1); if(svPickShelves.length === 1) svPickShelves[0].q = +(svPickItem.q) || 1; svRenderPick(); }
 function svAddPickShelf(shelf){
@@ -1955,7 +1955,7 @@ async function svShelfShot(canvas){
     const { data } = await worker.recognize(canvas);
     if(svShelfRead(data && data.text, true)) return;
   }catch(e){}
-  svSay("Didn't see a known shelf — point at the sign again, or type it below.");
+  svSay("Didn't see a known shelf — fill the frame with the sign and tap the shutter again, or type it below.");
   svResume();
 }
 function svTypedShelf(v){
@@ -2023,7 +2023,7 @@ function svRenderReview(){
       + (fixing
           ? (svFixShelf
               ? '<div class="sv-go">→ ' + svEsc(svFixShelf) + '</div><button class="btn btn-primary sv-big" onclick="svFixSave()">Save change → ' + svEsc(svFixShelf) + '</button>'
-              : '<div class="sv-go wait">Point at the NEW shelf sign (or type it in the box above)…</div>')
+              : '<div class="sv-go wait">Point at the NEW shelf sign and tap the shutter (or type it in the box above)…</div>')
             + '<button class="btn btn-secondary sv-big" onclick="svFixTarget=null;svFixShelf=\'\';svRenderReview();">Cancel</button>'
           : (g.loc ? '<div class="sv-row"><button class="btn btn-secondary" style="flex:1;" onclick="svFixStart(' + i + ')">Change shelf</button>'
                      + '<button class="btn btn-secondary" style="flex:1;" onclick="svUndo(' + i + ')">Undo</button></div>' : ''))
@@ -2044,7 +2044,7 @@ function svFixStart(i){
   svFixTarget = Object.assign({ _i: i }, g); svFixShelf = '';
   svLastShelf = ''; svLastShelfN = 0;
   svRenderReview();
-  svSay('Point the camera at the NEW shelf sign for ' + g.pn + '.');
+  svSay('Point at the NEW shelf sign for ' + g.pn + ' and tap the shutter.');
   svResume();
 }
 
