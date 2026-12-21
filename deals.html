@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#1c1d1f">
+<title>Deal Finder</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<!--
+  Deal Finder on the phone (Dave 2026-12-21). This page is public code and holds NO lots: the
+  lists come from Dave's private Drive folder (written by Part Blaster, ebay-lister/deal_phone.py)
+  and Watch / Hide / Bought taps go back the same way. Lot text comes from auction sites, so it is
+  only ever put on the page as text (textContent), never as HTML.
+-->
+<style>
+  :root{
+    --bg:#1c1d1f; --panel:#26282b; --panel-alt:#2f3134; --orange:#ff6a1a; --blue:#4e88b4;
+    --text:#edebe6; --text-dim:#a3a6ac; --success:#5fae6e; --error:#e8695e; --amber:#f0b03f; --line:#3a3c3f;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font-family:'Inter',-apple-system,sans-serif;-webkit-text-size-adjust:100%;}
+  button,select,a{font-family:inherit;touch-action:manipulation;}
+  #app{max-width:560px;margin:0 auto;padding-bottom:calc(90px + env(safe-area-inset-bottom));}
+
+  .bar{position:sticky;top:0;z-index:20;background:var(--bg);border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top);}
+  header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 14px 8px;}
+  .back{color:var(--text);text-decoration:none;font-size:14px;padding:10px 12px 10px 0;}
+  h1{font-family:'Oswald',sans-serif;font-size:19px;letter-spacing:.04em;font-weight:600;margin:0;text-transform:uppercase;}
+  .pill{font-family:'IBM Plex Mono',monospace;font-size:11px;padding:9px 12px;border-radius:20px;border:1px solid var(--line);background:var(--panel);color:var(--text-dim);}
+  .pill.on{color:var(--success);border-color:rgba(95,174,110,.4);}
+  .chips{display:flex;gap:7px;overflow-x:auto;padding:0 14px 9px;scrollbar-width:none;}
+  .chips::-webkit-scrollbar{display:none;}
+  .chip{flex:none;min-height:40px;padding:0 13px;border-radius:20px;border:1px solid var(--line);background:var(--panel);color:var(--text);font-size:14px;}
+  .chip b{font-weight:600;color:var(--text-dim);margin-left:4px;font-size:12px;}
+  .chip.active{background:var(--orange);border-color:var(--orange);color:#1c1d1f;font-weight:600;}
+  .chip.active b{color:#1c1d1f;}
+  .tools{display:flex;gap:8px;padding:10px 14px 0;}
+  .tools select{flex:1;min-width:0;height:42px;border-radius:9px;border:1px solid var(--line);background:var(--panel);color:var(--text);font-size:16px;padding:0 8px;}
+  .status{padding:9px 14px 2px;font-size:12.5px;color:var(--text-dim);line-height:1.45;}
+  .status .ver{white-space:nowrap;background:none;border:0;color:inherit;font-size:inherit;padding:4px 0;text-decoration:underline;}
+
+  .card{margin:12px 14px 0;background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden;}
+  .card{scroll-margin-top:calc(116px + env(safe-area-inset-top));}
+  .card.w{border-color:var(--amber);}
+  .shots{position:relative;background:#111;}
+  .strip{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;aspect-ratio:4/3;}
+  .strip::-webkit-scrollbar{display:none;}
+  .strip img{flex:0 0 100%;width:100%;height:100%;object-fit:contain;scroll-snap-align:center;scroll-snap-stop:always;}
+  .nophoto{aspect-ratio:4/1;display:flex;align-items:center;justify-content:center;color:var(--text-dim);font-size:13px;}
+  .tag{position:absolute;font-size:11.5px;font-weight:600;padding:4px 8px;border-radius:6px;background:rgba(17,18,20,.86);color:#fff;pointer-events:none;}
+  .tag.src{left:8px;top:8px;} .tag.cnt{right:8px;bottom:8px;} .tag.no{right:8px;top:8px;}
+  .tag.flag{left:8px;bottom:8px;background:var(--success);color:#10210f;} .tag.flag.ext{background:var(--error);color:#2a0a07;}
+  .body{padding:11px 13px 13px;}
+  .ttl{font-size:15.5px;font-weight:600;line-height:1.35;margin:0;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;}
+  .card.open .ttl{-webkit-line-clamp:unset;}
+  .nums{display:flex;justify-content:space-between;gap:12px;margin-top:9px;}
+  .nums>div:last-child{text-align:right;}
+  .cap{font-size:12px;color:var(--text-dim);}
+  .big{font-size:22px;font-weight:600;font-variant-numeric:tabular-nums;}
+  .big.soon{color:var(--amber);} .big.now{color:var(--error);} .big.done{color:var(--text-dim);}
+  .meta{font-size:13px;color:var(--text-dim);margin-top:7px;line-height:1.5;overflow-wrap:anywhere;}
+  .why{margin:9px 0 0;padding:0;list-style:none;font-size:13.5px;line-height:1.45;}
+  .why li{padding:3px 0;overflow-wrap:anywhere;}
+  .more{background:none;border:0;color:#8fbfe4;font-size:14px;padding:10px 10px 10px 0;min-height:40px;}
+  .acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px;}
+  .btn{min-height:48px;border-radius:10px;border:1px solid var(--line);background:var(--panel-alt);color:var(--text);font-size:15px;font-weight:600;display:flex;align-items:center;justify-content:center;text-decoration:none;}
+  .btn.won{background:var(--amber);border-color:var(--amber);color:#1c1d1f;}
+  .btn.bon{background:var(--success);border-color:var(--success);color:#10210f;}
+  .btn.go{background:var(--blue);border-color:var(--blue);color:#0d1b26;}
+  .empty{margin:40px 26px;text-align:center;color:var(--text-dim);font-size:15px;line-height:1.55;}
+  .empty .btn{margin-top:16px;padding:0 16px;}
+
+  .fresh{position:fixed;left:50%;transform:translateX(-50%);top:calc(122px + env(safe-area-inset-top));z-index:25;background:var(--orange);color:#1c1d1f;border:0;border-radius:22px;font-weight:600;font-size:14px;padding:12px 18px;box-shadow:0 4px 16px rgba(0,0,0,.5);}
+  .toast{position:fixed;left:14px;right:14px;bottom:calc(16px + env(safe-area-inset-bottom));max-width:532px;margin:0 auto;z-index:30;background:#f2efe9;color:#1c1d1f;border-radius:11px;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 6px 6px 15px;min-height:52px;font-size:14.5px;}
+  .toast button{border:0;background:#1c1d1f;color:#fff;border-radius:8px;min-height:42px;padding:0 16px;font-size:14.5px;font-weight:600;}
+  [hidden]{display:none!important;}
+
+  .viewer{position:fixed;inset:0;z-index:40;background:#000;}
+  .viewer .strip{height:100%;aspect-ratio:auto;}
+  .viewer .strip img{touch-action:pan-x pinch-zoom;}
+  .viewer button{position:absolute;right:12px;top:calc(12px + env(safe-area-inset-top));min-width:48px;min-height:48px;border-radius:24px;border:0;background:rgba(60,62,66,.9);color:#fff;font-size:15px;font-weight:600;padding:0 16px;}
+  .viewer .tag.cnt{bottom:calc(16px + env(safe-area-inset-bottom));}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="bar">
+    <header>
+      <a class="back" href="index.html">&lsaquo; Camera</a>
+      <h1>Deal Finder</h1>
+      <button class="pill" id="pill" type="button">Connecting</button>
+    </header>
+    <div class="chips" id="chips"></div>
+  </div>
+  <div class="tools" id="tools" hidden>
+    <select id="sort" aria-label="Sort">
+      <option value="rank">Best first</option>
+      <option value="end">Ending soonest</option>
+      <option value="near">Nearest</option>
+      <option value="low">Lowest bid</option>
+    </select>
+    <select id="site" aria-label="Site"><option value="">All sites</option></select>
+  </div>
+  <div class="status"><span id="status"></span> <button class="ver" id="ver" type="button"></button></div>
+  <main id="list"></main>
+</div>
+<button class="fresh" id="fresh" type="button" hidden>New results: tap to show</button>
+<div class="toast" id="toast" role="status" hidden><span id="toastTxt"></span><button id="toastBtn" type="button">Undo</button></div>
+<div class="viewer" id="viewer" hidden><div class="strip" id="vstrip"></div><span class="tag cnt" id="vcnt"></span><button id="vclose" type="button">Close</button></div>
+
+<script>
+const APP_VERSION = 'v1.0.0';     // bump when changing this page; Part Blaster publishes newer versions
+const APP_DATE = '2026-12-21';
+const FOLDER = 'Ford Parts Photos', DATA = 'deals-phone.json', PICS = 'deals-phone-pics.json';
+const VIEWS = [['top','Top buys'],['watch','★ Watching'],['worth','Worth a look'],['fanuc','Fanuc + new ECUs'],['fb','Facebook'],['hidden','Hidden']];
+const PAGE = 20;
+const API = 'https://www.googleapis.com/drive/v3/files';
+const $ = id => document.getElementById(id);
+
+let token = null, tokenAt = 0, folderId = null, ids = {}, sums = {};
+let data = null, pics = {}, lots = {}, waiting = null;
+let view = 'top', shown = PAGE, busy = false, sending = false, problem = '';
+let order = [];                                   // keys on screen, in order
+
+// ---------- small helpers ----------
+function store(k, v){ try{ if(v === undefined) return JSON.parse(localStorage.getItem(k) || 'null'); localStorage.setItem(k, JSON.stringify(v)); }catch(e){ return null; } }
+function el(tag, cls, text){ const n = document.createElement(tag); if(cls) n.className = cls; if(text != null) n.textContent = text; return n; }
+function web(u){ return typeof u === 'string' && u.startsWith('https://') ? u : ''; }
+function money(x){ return x == null ? '—' : '$' + Math.round(x).toLocaleString('en-US'); }
+function when(iso){ const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleString('en-US', {weekday:'short', hour:'numeric', minute:'2-digit'}); }
+function timed(p, ms){ return Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('no answer, check the signal')), ms))]); }
+
+// Big lists live in the browser cache (localStorage is too small), so the page opens at once
+// with the last lists, even with no signal.
+async function keep(name, text){ try{ const c = await caches.open('deals'); await c.put('./_' + name, new Response(text)); }catch(e){} }
+async function kept(name){ try{ const c = await caches.open('deals'); const r = await c.match('./_' + name); return r ? await r.json() : null; }catch(e){ return null; } }
+
+// ---------- taps: kept on the phone until Drive has them ----------
+// marks = what he tapped, shown right away; box = taps still to be sent.
+let marks = store('dealMarks') || {}, box = store('dealBox') || [];
+function is(k, what){ const m = marks[k]; return m && what in m ? m[what] : !!(lots[k] || {})[what]; }   // what = w | h | b
+const DO = {w:['unwatch','watch'], h:['unhide','hide'], b:['unbought','bought']};
+
+function mark(k, what, on){
+  const l = lots[k]; if(!l) return;
+  marks[k] = Object.assign({}, marks[k], {[what]: on, ms: Date.now()});
+  box = box.filter(a => !(a.k === k && a.what === what));          // only the last tap counts
+  box.push({k, what, do: DO[what][on ? 1 : 0], at: Date.now(), id: Math.random().toString(36).slice(2),
+            lot: {u:l.u, t:l.t, s:l.s, p:l.p, loc:l.loc, img:l.img, e:l.e}});
+  store('dealMarks', marks); store('dealBox', box);
+  chips(); clearTimeout(mark.t); mark.t = setTimeout(send, 1500); say();
+}
+function tidyMarks(){                                               // the desktop has caught up
+  for(const k in marks){
+    const l = lots[k], m = marks[k];
+    if(box.some(a => a.k === k)) continue;
+    const same = l && ['w','h','b'].every(x => !(x in m) || m[x] === !!l[x]);
+    if(same || Date.now() - m.ms > 3 * 86400000) delete marks[k];
+  }
+  store('dealMarks', marks);
+}
+
+async function send(){
+  if(sending || !box.length || !token) return;
+  sending = true;
+  const out = box.slice();
+  try{
+    const f = await folder();
+    await upload({name: `ford-deal-${Date.now()}-${out.length}.json`, parents:[f]}, {acts: out});
+    const sent = new Set(out.map(a => a.id));
+    box = box.filter(a => !sent.has(a.id)); store('dealBox', box); problem = '';
+  }catch(e){ problem = 'Not sent yet: ' + e.message; }
+  sending = false; say();
+  if(box.length) setTimeout(send, problem ? 20000 : 500);
+}
+
+// ---------- Drive ----------
+async function connect(){
+  const url = localStorage.getItem('driveBackendUrl'), secret = localStorage.getItem('driveAppSecret');
+  if(!url || !secret){ pill('Not set up'); return false; }
+  if(token && Date.now() - tokenAt < 45 * 60000) return true;
+  pill('Connecting');
+  const r = await timed(fetch(url + '/token', {headers:{'x-app-secret': secret}}), 75000);   // server may need to wake
+  const d = await r.json().catch(() => ({}));
+  if(!r.ok || !d.access_token) throw new Error('Drive sign-in failed (' + (d.error || r.status) + ')');
+  token = d.access_token; tokenAt = Date.now(); if(d.folder_id) folderId = d.folder_id;
+  pill('Drive on', true); return true;
+}
+async function drive(url, opt = {}, ms = 30000){
+  const r = await timed(fetch(url, Object.assign({}, opt, {headers: Object.assign({Authorization:'Bearer ' + token}, opt.headers)})), ms);
+  if(r.status === 401) token = null;
+  if(!r.ok) throw new Error('Drive error ' + r.status);
+  return r;
+}
+async function find(q, fields){
+  return (await (await drive(`${API}?q=${encodeURIComponent(q + ' and trashed=false')}&orderBy=createdTime&fields=files(${fields})`)).json()).files || [];
+}
+async function folder(){
+  if(folderId) return folderId;
+  const f = await find(`name='${FOLDER}' and mimeType='application/vnd.google-apps.folder'`, 'id');
+  if(!f.length) throw new Error('photo folder not found, open the Camera page once');
+  return folderId = f[0].id;
+}
+async function upload(meta, body){
+  const form = new FormData();
+  form.append('metadata', new Blob([JSON.stringify(meta)], {type:'application/json'}));
+  form.append('file', new Blob([JSON.stringify(body)], {type:'application/json'}));
+  return (await drive('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id', {method:'POST', body: form}, 45000)).json();
+}
+
+// Look for newer lists. The two files are made here once, empty, and filled in by Part Blaster
+// (this sign-in can only see files the phone app itself made).
+async function sync(){
+  if(busy) return; busy = true;
+  try{
+    if(!(await connect())){ say(); draw(); return; }
+    send();
+    const f = await folder();
+    const have = await find(`'${f}' in parents and (name='${DATA}' or name='${PICS}')`, 'id,name,md5Checksum,size');
+    for(const name of [DATA, PICS]){
+      let x = have.find(h => h.name === name);
+      if(!x){ x = await upload({name, parents:[f]}, {}); ids[name] = x.id; continue; }
+      if(x.md5Checksum === sums[name] || +x.size < 10) continue;
+      const text = await (await drive(`${API}/${x.id}?alt=media`, {}, 60000)).text();
+      const j = JSON.parse(text);
+      await keep(name, text); sums[name] = x.md5Checksum; store('dealSums', sums);
+      if(name === PICS){ pics = j; paintPics(); }
+      else if(data && j.run_at === data.run_at && order.length) soft(j);
+      else if(!data || !order.length || scrollY < 200) use(j);
+      else { waiting = j; $('fresh').hidden = false; }          // never move the list under his thumb
+    }
+    problem = '';
+  }catch(e){ problem = e.message; if(!token) pill('Drive off'); }
+  finally{ busy = false; say(); if(!data) draw(); }
+}
+
+// ---------- lists ----------
+function use(j){
+  if(!j || !Array.isArray(j.lots)) return;
+  data = j; lots = {}; for(const l of j.lots) lots[l.k] = l;
+  waiting = null; $('fresh').hidden = true;
+  tidyMarks();
+  const sites = [...new Set(j.lots.map(l => l.s).filter(Boolean))].sort(), s = $('site'), was = s.value;
+  s.replaceChildren(new Option('All sites', ''), ...sites.map(x => new Option(x, x)));
+  s.value = sites.includes(was) ? was : '';
+  $('tools').hidden = false;
+  shown = PAGE; draw();
+}
+// Same scan, only bids / his own taps changed: take it in without redrawing the list.
+function soft(j){ if(!Array.isArray(j.lots)) return; data = j; for(const l of j.lots) lots[l.k] = l; tidyMarks(); chips(); }
+function left(l){ return l.e ? (l.e - Date.now()) / 3600000 : null; }
+function keysOf(v){
+  if(!data) return [];
+  const base = data.views[v] || [], h = k => { const x = left(lots[k]); return x == null ? 1e9 : x; };
+  if(v === 'hidden') return [...new Set([...Object.keys(marks).filter(k => lots[k] && is(k,'h')), ...base])].filter(k => lots[k] && is(k,'h'));
+  if(v === 'watch') return [...new Set([...Object.keys(marks).filter(k => lots[k]), ...base])].filter(k => lots[k] && is(k,'w') && !is(k,'h')).sort((a,b) => (h(a) <= 0) - (h(b) <= 0) || h(a) - h(b));
+  return base.filter(k => lots[k] && !is(k,'h') && h(k) > 0);
+}
+function picked(){
+  let ks = keysOf(view); const site = $('site').value, how = $('sort').value;
+  if(site) ks = ks.filter(k => lots[k].s === site);
+  const num = {end: l => l.e || Infinity, near: l => parseInt(String(l.mi || '').replace(/\D/g,''), 10) || Infinity, low: l => l.p == null ? Infinity : l.p}[how];
+  if(num) ks = ks.slice().sort((a,b) => { const x = num(lots[a]), y = num(lots[b]); return x === y ? 0 : x - y; });
+  return ks;
+}
+function chips(){
+  $('chips').replaceChildren(...VIEWS.map(([v, name]) => {
+    const c = el('button', 'chip' + (v === view ? ' active' : ''), name); c.type = 'button';
+    if(data) c.append(el('b', '', keysOf(v).length));
+    c.onclick = () => { view = v; shown = PAGE; draw(); scrollTo(0, 0); };
+    return c;
+  }));
+}
+function leftText(l){                                              // same words as the desktop
+  const h = left(l);
+  if(h == null) return ['—', ''];
+  if(h <= 0){ if(l.lv && l.la) return ['LIVE NOW', 'now']; return [l.sold === true ? 'SOLD' : l.sold === false ? 'NO SALE' : 'ENDED', 'done']; }
+  if((l.lv && !l.la) || l.eu) return [new Date(l.e).toLocaleDateString('en-US', {weekday:'short', month:'numeric', day:'numeric'}), h < 24 ? 'soon' : ''];
+  const t = h >= 24 ? `${Math.floor(h / 24)}d ${Math.floor(h % 24)}h` : h >= 1 ? `${Math.floor(h)}h ${Math.floor(h * 60 % 60)}m` : `${Math.max(1, Math.floor(h * 60))}m`;
+  return [t, h < 1 || l.x ? 'now' : h < 24 ? 'soon' : ''];
+}
+function endText(l){
+  if(!l.e) return l.sale || '';
+  const d = new Date(l.e), day = d.toLocaleDateString('en-US', {weekday:'short', month:'numeric', day:'numeric'});
+  const t = l.eu ? `${day}, time not shown (check the site)` : `${day} ${d.toLocaleTimeString('en-US', {hour:'numeric', minute:'2-digit'})}`;
+  return [(l.lv ? 'Live sale ' : left(l) <= 0 ? 'Ended ' : 'Ends ') + t, l.sale].filter(Boolean).join(' · ');
+}
+function photosOf(l){ const p = (l.ph || []).map(web).filter(Boolean); if(p.length) return p;
+  if(l.s === 'FB Marketplace') return pics[l.k] ? [pics[l.k]] : [];
+  return web(l.img) ? [web(l.img)] : []; }
+
+function strip(urls, title, onTap){
+  const s = el('div', 'strip');
+  urls.forEach((u, i) => { const im = el('img'); im.loading = 'lazy'; im.decoding = 'async'; im.referrerPolicy = 'no-referrer';
+    im.alt = `Photo ${i + 1} of ${urls.length}: ${title.slice(0, 80)}`;
+    im.onerror = () => { im.onerror = null; im.alt = 'Photo not available, open the listing'; };
+    im.src = u; if(onTap) im.onclick = () => onTap(i); s.append(im); });
+  return s;
+}
+function counter(s, tag, n){ s.addEventListener('scroll', () => { tag.textContent = `${Math.min(n, Math.round(s.scrollLeft / s.clientWidth) + 1)} / ${n}`; }, {passive:true}); tag.textContent = `1 / ${n}`; }
+
+function shots(l, i){
+  const urls = photosOf(l), b = el('div', 'shots');
+  if(urls.length){
+    const s = strip(urls, l.t || '', n => openViewer(urls, n, l.t || '')); b.append(s);
+    if(urls.length > 1){ const c = el('span', 'tag cnt'); b.append(c); counter(s, c, urls.length); }
+  } else b.append(el('div', 'nophoto', 'No photo here, open the listing'));
+  b.append(el('span', 'tag src', l.s || ''), el('span', 'tag no', '#' + (i + 1)));
+  if(l.x) b.append(el('span', 'tag flag ext', 'EXTENDED')); else if(l.n) b.append(el('span', 'tag flag', 'NEW'));
+  return b;
+}
+function card(k, i){
+  const l = lots[k], c = el('article', 'card'); c.dataset.k = k;
+  c.append(shots(l, i));
+  const b = el('div', 'body'); b.append(el('h2', 'ttl', l.t || '(no title)'));
+  const [lt, cls] = leftText(l), nums = el('div', 'nums'), a = el('div'), z = el('div');
+  const over = left(l) != null && left(l) <= 0 && !(l.lv && l.la);
+  a.append(el('div', 'cap', over ? (l.sold === true ? 'Sold for' : l.sold === false ? 'No sale, high bid' : 'Last bid seen') : l.fix || l.s === 'FB Marketplace' ? 'Price' : 'Bid at ' + (when(l.at) || 'last scan')), el('div', 'big', money(l.p)));
+  z.append(el('div', 'cap', l.lv && left(l) > 0 ? 'Starts in' : 'Time left'), Object.assign(el('div', 'big ' + cls, lt), {id:''}));
+  z.lastChild.dataset.left = k; nums.append(a, z); b.append(nums);
+  const line = (...x) => { const t = x.filter(Boolean).join(' · '); if(t) b.append(el('div', 'meta', t)); };
+  line(l.loc, l.mi && l.mi + ' mi', l.q > 1 && 'Qty ' + l.q);
+  line(endText(l)); line(l.co);
+  if(l.profit != null || l.max != null) line(l.profit != null && 'Est. profit ' + money(l.profit), l.max != null && 'Max bid 2× ' + money(l.max));
+  const why = l.why || [], rv = l.rv || {}, ul = el('ul', 'why');
+  const fill = all => ul.replaceChildren(...(all ? why.concat(rv.what ? ['In the photo: ' + rv.what] : [], rv.pns && rv.pns.length ? ['Part numbers seen: ' + rv.pns.join(', ')] : [], [rv.cond, rv.var].filter(Boolean).join(', ') || []) : why.slice(0, 2)).map(w => el('li', '', w)));
+  fill(false); b.append(ul);
+  if(why.length > 2 || rv.what || (l.t || '').length > 110){
+    const m = el('button', 'more', 'More details'); m.type = 'button';
+    m.onclick = () => { const o = c.classList.toggle('open'); fill(o); m.textContent = o ? 'Less' : 'More details'; }; b.append(m);
+  }
+  const acts = el('div', 'acts'), mk = () => { const x = el('button', 'btn'); x.type = 'button'; return x; };
+  const w = mk(), h = mk(), g = mk(), o = el('a', 'btn go', 'Open listing ↗');
+  const paint = () => { const W = is(k,'w'), B = is(k,'b'); c.classList.toggle('w', W);
+    w.textContent = W ? '★ Watching' : '☆ Watch'; w.className = 'btn' + (W ? ' won' : '');
+    g.textContent = B ? '✔ Bought' : '$ Bought'; g.className = 'btn' + (B ? ' bon' : ''); h.textContent = is(k,'h') ? 'Bring back' : '👎 Hide'; };
+  w.onclick = () => { mark(k, 'w', !is(k,'w')); paint(); };
+  g.onclick = () => { mark(k, 'b', !is(k,'b')); paint(); };
+  h.onclick = () => hide(k, c, !is(k,'h'));
+  if(web(l.u)){ o.href = web(l.u); o.target = '_blank'; o.rel = 'noopener noreferrer'; } else o.hidden = true;
+  acts.append(h, w, g, o); paint(); b.append(acts); c.append(b);
+  return c;
+}
+function hide(k, c, on){
+  mark(k, 'h', on);
+  const next = c.nextElementSibling; c.remove(); order = order.filter(x => x !== k);
+  if(shown > 0) shown--;                                          // the list got one shorter
+  fillMore(1);
+  if(next && next.classList.contains('card') && next.getBoundingClientRect().top < document.querySelector('.bar').offsetHeight) next.scrollIntoView();
+  if(!order.length) draw();
+  toast(on ? 'Hidden for good' : 'Brought back', () => { mark(k, 'h', !on); const y = scrollY; draw(true); scrollTo(0, y); });
+}
+let seen = null;
+function fillMore(n){
+  const list = $('list'), end = list.querySelector('.end'); if(end) end.remove();
+  const from = shown; shown = Math.min(order.length, shown + n);
+  for(let i = from; i < shown; i++) list.append(card(order[i], i));
+  if(shown < order.length){ const e = el('div', 'end'); e.style.height = '40px'; list.append(e);
+    if(seen) seen.disconnect(); seen = new IntersectionObserver(x => { if(x.some(y => y.isIntersecting)) fillMore(PAGE); }, {rootMargin:'1200px'}); seen.observe(e); }
+}
+function draw(same){
+  chips(); const list = $('list'); list.replaceChildren(); order = picked();
+  const n = same ? Math.max(PAGE, shown + 1) : PAGE; shown = 0;
+  if(order.length){ fillMore(n); return; }
+  const e = el('div', 'empty');
+  if(!localStorage.getItem('driveBackendUrl') && !data){
+    e.append('This phone isn’t connected to Drive yet. Connect once on the Camera page, then come back.');
+    const a = el('a', 'btn go', 'Open the Camera page'); a.href = 'index.html'; e.append(a);
+  } else if(!data) e.append(problem ? 'Couldn’t load the lists: ' + problem : 'Waiting for the lists. The first time, Part Blaster needs to be open on a PC; they show up here within a few minutes.');
+  else e.append($('site').value ? 'No lots from this site in this list.' : view === 'watch' ? 'Nothing watched yet. Tap ☆ Watch on a lot.' : 'No lots left in this list.');
+  list.append(e);
+}
+function paintPics(){ document.querySelectorAll('.card').forEach(c => { const l = lots[c.dataset.k];
+  if(l && l.s === 'FB Marketplace' && c.querySelector('.nophoto') && pics[l.k]) c.replaceChild(shots(l, order.indexOf(l.k)), c.firstChild); }); }
+function say(){
+  const b = [];
+  if(data && data.run_at) b.push('Scan ' + new Date(data.run_at).toLocaleString('en-US', {weekday:'short', month:'numeric', day:'numeric', hour:'numeric', minute:'2-digit'}));
+  if(box.length) b.push(`${box.length} tap${box.length > 1 ? 's' : ''} waiting to send`);
+  if(problem && data) b.push(problem);
+  $('status').textContent = b.join(' · ');
+}
+function pill(t, on){ $('pill').textContent = t; $('pill').className = 'pill' + (on ? ' on' : ''); }
+function toast(t, undo){ $('toastTxt').textContent = t; $('toastBtn').onclick = () => { $('toast').hidden = true; undo(); };
+  $('toast').hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => $('toast').hidden = true, 6000); }
+
+// ---------- full-screen photos ----------
+function openViewer(urls, n, title){
+  const s = strip(urls, title); s.id = 'vstrip'; $('vstrip').replaceWith(s); $('viewer').hidden = false;
+  counter(s, $('vcnt'), urls.length); s.scrollLeft = n * s.clientWidth; document.body.style.overflow = 'hidden'; $('vclose').focus();
+}
+function closeViewer(){ $('viewer').hidden = true; document.body.style.overflow = ''; }
+$('vclose').onclick = closeViewer;
+addEventListener('keydown', e => { if(e.key === 'Escape') closeViewer(); });
+
+// ---------- start ----------
+$('sort').onchange = $('site').onchange = () => { draw(); scrollTo(0, 0); };
+$('fresh').onclick = () => { if(waiting) use(waiting); scrollTo(0, 0); };
+$('pill').onclick = () => { if(!localStorage.getItem('driveBackendUrl')) location.href = 'index.html'; else sync(); };
+$('ver').textContent = APP_VERSION; $('ver').title = 'Tap to load the latest version';
+$('ver').onclick = () => location.replace(location.pathname + '?v=' + Date.now());
+document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible') sync(); else send(); });
+addEventListener('online', sync);
+setInterval(() => { if(document.visibilityState === 'visible') sync(); }, 60000);
+setInterval(() => document.querySelectorAll('[data-left]').forEach(n => { const l = lots[n.dataset.left]; if(l){ const [t, c] = leftText(l); n.textContent = t; n.className = 'big ' + c; } }), 20000);
+(async () => {
+  chips(); say();
+  pics = (await kept(PICS)) || {};
+  const old = await kept(DATA); if(old && old.lots){ sums = store('dealSums') || {}; use(old); }
+  await sync();
+  try{                                                            // a newer page is waiting?
+    const m = /APP_VERSION = '([^']+)'/.exec(await (await fetch(location.pathname + '?_=' + Date.now(), {cache:'no-store'})).text());
+    if(m && m[1] !== APP_VERSION) $('ver').textContent = `${APP_VERSION}: tap to update to ${m[1]}`;
+  }catch(e){}
+})();
+</script>
+</body>
+</html>
