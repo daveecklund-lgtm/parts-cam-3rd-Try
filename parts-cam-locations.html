@@ -482,7 +482,7 @@
   <div id="shelvePanel" style="display:none;">
     <div class="sv-tabs">
       <button id="svTab-scan" class="on" onclick="svView('scan')">Scan tag</button>
-      <button id="svTab-batch" onclick="svView('batch')">New batch <span id="svBatchN"></span></button>
+      <button id="svTab-batch" onclick="svView('batch')">Recent listings <span id="svBatchN"></span></button>
       <button id="svTab-review" onclick="svView('review')">Review</button>
     </div>
     <div id="svBatchView" style="display:none;">
@@ -542,7 +542,7 @@ const PHOTOROOM_API_KEY = "sk_pr_claudemcp20260715_cc09a178cbf6cada50497481326a4
 // Cloud OCR for the Lookup tab. "helloworld" is OCR.space's shared demo key (rate-limited)
 // -- get your OWN free key (25k/mo) at https://ocr.space/ocrapi and replace it here.
 const OCRSPACE_API_KEY = "K88252189388957";
-const APP_VERSION = "v24";   // shown in the header subtitle so you can confirm the deployed version
+const APP_VERSION = "v25";   // shown in the header subtitle so you can confirm the deployed version
 const OUTPUT_SIZE = "1600x1600";
 const PADDING = "5%";
 const DRIVE_FOLDER_NAME = "Ford Parts Photos";
@@ -1789,7 +1789,7 @@ function setLocIndicator(t){ try{ const e = document.getElementById('topIndicato
 async function svLoadBatch(force){
   if(!force && Date.now() - svBatchAt < 60000) return;
   try{
-    const res = await fetch('shelve_batch.json?v=' + Date.now(), { cache: 'no-store' });
+    const res = await fetch('shelve_recent.json?v=' + Date.now(), { cache: 'no-store' });
     if(!res.ok) throw new Error('HTTP ' + res.status);
     const d = await res.json();
     svBatch = { items: d.items || [], review: d.review || [], generated: d.generated };
@@ -2069,7 +2069,7 @@ async function svFixSave(){
 
 async function svUndo(i){
   const g = svReviewList()[i]; if(!g) return;
-  if(!confirm('Undo ' + g.pn + ' on ' + g.loc + '? Its shelf is cleared on eBay and in Excel, and it goes back on the New batch list.')) return;
+  if(!confirm('Undo ' + g.pn + ' on ' + g.loc + '? Its shelf is cleared on eBay and in Excel, and it goes back on the Recent listings list.')) return;
   if(!(await svFixSend(g, ''))) return;
   const d = svDoneMap(); for(const id of g.items || []) delete d[id]; svDoneSet(d);
   toast('Undone: ' + g.pn);
