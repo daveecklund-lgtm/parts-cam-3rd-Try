@@ -51,6 +51,7 @@
     text-align:center;text-decoration:none;display:block;
   }
   .mode-btn.active{background:var(--orange);border-color:var(--orange);color:#1c1d1f;font-weight:600;}
+  .mode-seg .mode-btn{flex:1 1 auto;font-size:10px;letter-spacing:0;padding:10px 3px;white-space:nowrap;text-align:center;}   /* six tabs fit */
 
   /* Source (inventory lot) -- big and always on the camera screen (Dave 2026-12-16) */
   .src-bar{display:flex;align-items:center;gap:8px;margin:0 16px 10px;flex-shrink:0;
@@ -457,7 +458,9 @@
     <a class="mode-btn" href="parts-cam-locations.html#lookup">Lookup</a>
     <a class="mode-btn" href="parts-cam-locations.html#shelve">Shelve</a>
     <a class="mode-btn" href="parts-cam-locations.html#manifest">Manifest</a>
+    <a class="mode-btn" id="dealsTab" href="deals.html" style="display:none;">Deals</a>
   </div>
+  <script>/* Deals tab shows once deals.html is live */fetch('deals.html',{method:'HEAD'}).then(r=>{if(r.ok)document.getElementById('dealsTab').style.display='';}).catch(()=>{});</script>
 
   <!-- Source = the inventory lot (Parts col J / custom label "<shelf> <SOURCE>"). Stays set
        across parts; rides on each part's tag-photo name as -s<SOURCE>. -->
@@ -520,8 +523,8 @@
 <script>
 const OUTPUT_SIZE = "1600x1600";
 const PADDING = "5%";
-const APP_VERSION = 'v3.18.3';   // bump this when deploying; shown in the header
-const APP_DATE = '2026-12-20';   // date of that version -- update it with APP_VERSION
+const APP_VERSION = 'v3.18.4';   // bump this when deploying; shown in the header
+const APP_DATE = '2026-12-21';   // date of that version -- update it with APP_VERSION
 const PHOTOS_PER_ITEM = 6;   // prompt for dimensions on every 6th shot
 const DRIVE_FOLDER_NAME = "Ford Parts Photos";
 
