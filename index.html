@@ -336,6 +336,26 @@
   }
 
   ::-webkit-scrollbar{display:none;}
+  /* dup search on photo 1 */
+  .lf-chip{position:absolute;bottom:10px;left:50%;transform:translateX(-50%);z-index:15;max-width:88%;
+    background:rgba(28,29,31,0.85);color:#f2f2f2;border:1px solid #55585e;border-radius:16px;padding:8px 14px;
+    font-family:'IBM Plex Mono',monospace;font-size:12px;font-weight:600;text-align:center;}
+  .lf-chip.idle{border-color:var(--orange);color:var(--orange);cursor:pointer;}
+  .lf-chip.ok{border-color:#4caf6d;color:#8fe0a8;}
+  .lf-chip.bad{border-color:#ff8a65;color:#ffb199;}
+  .lf-dup{position:absolute;top:8px;left:10px;right:10px;z-index:30;background:var(--orange);color:#1c1d1f;
+    border-radius:12px;padding:10px 12px;font-family:'Inter',sans-serif;box-shadow:0 2px 12px rgba(0,0,0,0.55);}
+  .lf-dup .hd{font-family:'Oswald',sans-serif;font-weight:600;font-size:18px;line-height:1.2;}
+  .lf-dup .in{font-size:13px;font-weight:600;margin-top:2px;}
+  .lf-dup .ti{font-size:12px;margin:3px 0 8px;line-height:1.3;}
+  .lf-dup a{color:#1c1d1f;font-weight:600;}
+  .lf-dup .row{display:flex;gap:6px;margin-top:6px;align-items:center;}
+  .lf-dup button{flex:1;min-height:44px;border:none;border-radius:9px;background:#1c1d1f;color:#fff;
+    font-family:'Inter',sans-serif;font-size:14px;font-weight:600;cursor:pointer;}
+  .lf-dup button.st{flex:0 0 44px;font-size:20px;}
+  .lf-dup button.lt{background:transparent;color:#1c1d1f;border:2px solid #1c1d1f;}
+  .lf-dup button:disabled{opacity:0.5;}
+  .lf-dup b.q{min-width:28px;text-align:center;font-size:18px;}
 </style>
 </head>
 <body>
@@ -481,6 +501,15 @@
       <div class="top-indicator" id="topIndicator">&#9650; TOP</div>
       <div id="camError" class="cam-error" style="display:none;"></div>
       <div id="shotFlash" class="shot-flash"></div>
+      <div id="lfChip" class="lf-chip" style="display:none;" onclick="lfToggle()"></div>
+      <div id="lfDup" class="lf-dup" style="display:none;">
+        <div class="hd">ALREADY IN INVENTORY: <span id="lfPn"></span></div>
+        <div class="in"><span id="lfInfo"></span> <a id="lfLink" target="_blank" rel="noopener">See listing</a></div>
+        <div class="ti" id="lfTitle"></div>
+        <div class="row"><button class="st" onclick="lfSetAdd(lfAdd-1)">&minus;</button><b class="q" id="lfQty">1</b>
+          <button class="st" onclick="lfSetAdd(lfAdd+1)">+</button><button id="lfAddBtn" onclick="lfDrop(true)"></button></div>
+        <div class="row"><button class="lt" onclick="lfDrop(false)">Drop, no qty</button><button class="lt" onclick="lfKeep()">Keep shooting</button></div>
+      </div>
     </div>
     <div id="toast" class="toast"></div>
   </div>
@@ -523,7 +552,7 @@
 <script>
 const OUTPUT_SIZE = "1600x1600";
 const PADDING = "5%";
-const APP_VERSION = 'v3.18.4';   // bump this when deploying; shown in the header
+const APP_VERSION = 'v3.20.0';   // bump this when deploying; shown in the header
 const APP_DATE = '2026-12-21';   // date of that version -- update it with APP_VERSION
 const PHOTOS_PER_ITEM = 6;   // prompt for dimensions on every 6th shot
 const DRIVE_FOLDER_NAME = "Ford Parts Photos";
@@ -817,7 +846,7 @@ function capturePhoto(){
     toast('24 photos is eBay\'s max — tap "Finish part → dimensions"', true);
     return;
   }
-  if(inPart === 23) setTimeout(() => toast('Photo 24 is the last one eBay takes — make it the label'), 400);
+  if(inPart === 23) setTimeout(() => toast('Photo 24 is the last one eBay takes — make it the ' + (lfOn ? 'main photo' : 'label')), 400);
   playShutterSound();
   flashShotNumber();
   // A retake fills the slot freed by deleting a photo (lowest first); decided here, in
@@ -872,12 +901,268 @@ function capturePhoto(){
   canvas.toBlob((blob)=>{
     const id = slot !== null ? slot : bumpCounter();
     const thumbUrl = URL.createObjectURL(blob);
+    // photo 1 = the label ('-k' = the photo the desktop reads for part info); see labelFirstFinish
+    const first = !lfPrev.length && (pos === 1 || !queue.some(q => q.part === part));
+    const isLabel = lfOn && first && !queue.some(q => q.part === part && q.isLabel);
     queue.push({ id, capturedMs, status:'queued', rawBlob: blob, jpgBlob:null, thumbUrl, part, isTag,
-                 extra, isKey: false });
+                 extra, isKey: isLabel, isLabel });
+    if(first) lfDupCheck(canvas, part);          // background; never blocks shooting
     renderStrip();
     updateCounts();
     processQueue();
   }, 'image/jpeg', 0.9);
+}
+
+// ---------- LABEL FIRST + dup search on photo 1 (v3.20, Dave 2026-12-21) ----------
+// Photo 1 is the part-number label; the last photo is the listing's main image. The label is read
+// straight away and looked up in locations_index.json, so a part already in stock is caught
+// before the rest of its photos are taken. EXACT matches only -- never a nearby number.
+// On Save the photos are renumbered [last shot, ..., label], so the desktop still gets
+// "main photo first, label last". Tapping the viewfinder chip switches back to main-photo-first.
+const LF_KEY = 'partsCamLabelFirst', LF_REC = 'partsCamLabelPart';
+const LF_OCRSPACE = 'K88252189388957';                  // free rate-limited key, same as the Lookup page
+let lfOn = localStorage.getItem(LF_KEY) !== '0';
+let lfIndex = null, lfIndexAt = 0, lfClaudeOff = false, lfHit = null, lfAdd = 1, lfRun = 0;
+const lfSwapped = new Set();                    // partSeq values already put in desktop order
+const lfNorm = s => (s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+// Photos of the part being shot when the page last reloaded (the strip itself is lost then),
+// so the label still ends up last.
+let lfPrev = (() => {
+  try{
+    const r = JSON.parse(localStorage.getItem(LF_REC) || 'null');
+    return (r && Date.now() - r.t < 2 * 3600 * 1000 && Array.isArray(r.items)) ? r.items : [];
+  }catch(e){ return []; }
+})();
+
+function lfSaveRec(){
+  const items = [...lfPrev, ...queue.filter(q => q.part === partSeq && q.driveId)
+    .map(q => ({ id: q.id, driveId: q.driveId, driveName: q.driveName, isLabel: !!q.isLabel, status: 'uploaded' }))];
+  try{
+    if(items.length) localStorage.setItem(LF_REC, JSON.stringify({ t: Date.now(), items }));
+    else localStorage.removeItem(LF_REC);
+  }catch(e){}
+}
+
+function lfChip(text, cls){
+  const c = document.getElementById('lfChip');
+  c.textContent = text; c.className = 'lf-chip' + (cls ? ' ' + cls : '');
+  c.style.display = text ? 'block' : 'none';
+}
+function lfIdleChip(){                          // before photo 1: say what photo 1 should be
+  if(lfPrev.length || queue.some(q => q.part === partSeq)) return;
+  lfChip(lfOn ? 'PHOTO 1 = LABEL · last = main' : 'PHOTO 1 = MAIN · last = label', 'idle');
+}
+function lfToggle(){
+  if(!document.getElementById('lfChip').classList.contains('idle')) return;
+  lfOn = !lfOn;
+  try{ localStorage.setItem(LF_KEY, lfOn ? '1' : '0'); }catch(e){}
+  lfIdleChip();
+}
+function lfReset(){                             // a new part starts
+  lfPrev = []; lfHit = null; lfRun++;
+  document.getElementById('lfDup').style.display = 'none';
+  try{ localStorage.removeItem(LF_REC); }catch(e){}
+  lfIdleChip();
+}
+
+async function lfLoadIndex(){
+  if(lfIndex && Date.now() - lfIndexAt < 10 * 60 * 1000) return lfIndex;
+  try{
+    const res = await fetchWithTimeout('locations_index.json?v=' + Date.now(), { cache: 'no-store' }, 20000);
+    if(!res.ok) throw new Error('index ' + res.status);
+    lfIndex = (await res.json()).index || {}; lfIndexAt = Date.now();
+  }catch(e){ if(!lfIndex) throw e; }            // offline: the list already loaded still works
+  return lfIndex;
+}
+
+function lfScale(canvas, max){
+  const k = Math.min(1, max / (Math.max(canvas.width, canvas.height) || 1));
+  const c = document.createElement('canvas');
+  c.width = Math.round(canvas.width * k); c.height = Math.round(canvas.height * k);
+  c.getContext('2d').drawImage(canvas, 0, 0, c.width, c.height);
+  return c;
+}
+function lfJpeg(c, limit){
+  let u = '';
+  for(const q of [0.85, 0.7, 0.55, 0.4]){ u = c.toDataURL('image/jpeg', q); if(u.length < limit) break; }
+  return u;
+}
+async function lfReadClaude(canvas){            // [] = looked, saw no part number
+  if(lfClaudeOff || !backendUrl || !appSecret) return null;
+  const res = await fetchWithTimeout(backendUrl + '/ocr', {
+    method: 'POST', headers: { 'x-app-secret': appSecret, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ image: lfJpeg(lfScale(canvas, 1600), 3000000) })
+  }, 9000);
+  const j = await res.json().catch(() => ({}));
+  if(!res.ok){
+    if(res.status === 404 || /not_configured/i.test(j.error || '')) lfClaudeOff = true;
+    return null;
+  }
+  const c = Array.isArray(j.candidates) ? j.candidates : [];
+  // what the reader is sure of first, its second guesses after
+  return [...c.map(x => x && x.text), ...c.flatMap(x => (x && x.alternates) || [])].filter(Boolean);
+}
+async function lfReadPlain(canvas){             // the Lookup page's backup reader
+  const f = new FormData();
+  f.append('base64Image', lfJpeg(lfScale(canvas, 1600), 1000000));
+  f.append('apikey', LF_OCRSPACE); f.append('OCREngine', '2');
+  f.append('scale', 'true'); f.append('detectOrientation', 'true');
+  const res = await fetchWithTimeout('https://api.ocr.space/parse/image', { method: 'POST', body: f }, 15000);
+  const j = await res.json();
+  if(!j || j.OCRExitCode !== 1) return null;
+  const text = (j.ParsedResults || []).map(r => r.ParsedText || '').join('\n').toUpperCase();
+  const out = [];
+  for(const line of text.split(/[\r\n]+/)){
+    if(lfNorm(line).length <= 14) out.push(line.trim());
+    out.push(...(line.match(/[A-Z0-9\-]{5,}/g) || []));
+  }
+  return out;
+}
+
+// In stock = a Parts row with qty, or a live listing. Sold-out parts are not dups.
+function lfStock(e){
+  const rows = (e.r || []).filter(r => Number(r[1]) > 0), live = e.l || [];
+  return (rows.length || live.length) ? { rows, live } : null;
+}
+function lfMatch(reads, idx){
+  const seen = new Set();
+  let sold = null;
+  for(const r of reads){
+    const key = lfNorm(r);
+    if(key.length < 5 || !/[0-9]/.test(key) || seen.has(key)) continue;
+    seen.add(key);
+    const e = Object.prototype.hasOwnProperty.call(idx, key) ? idx[key] : null;
+    if(!e) continue;
+    const s = lfStock(e);
+    if(s) return { dup: true, pn: e.pn || r, loc: e.loc || '', ...s };
+    sold = sold || { dup: false, pn: e.pn || r };
+  }
+  return sold;
+}
+
+async function lfDupCheck(canvas, part){
+  const run = ++lfRun;                          // a retake or a new part makes this read stale
+  const stale = () => run !== lfRun || part !== partSeq;
+  lfHit = null; document.getElementById('lfDup').style.display = 'none';
+  lfChip('Checking for a dup…');
+  try{
+    const idxP = lfLoadIndex().catch(() => null);
+    let reads = await lfReadClaude(canvas).catch(() => null);
+    let idx = await idxP;
+    let hit = (reads && idx) ? lfMatch(reads, idx) : null;
+    if(!hit && !(reads && reads.length)){
+      const plain = await lfReadPlain(canvas).catch(() => null);
+      if(plain){ reads = plain; hit = idx ? lfMatch(plain, idx) : null; }
+    }
+    if(stale()) return;
+    if(!idx){ lfChip('Dup check failed: inventory list did not load', 'bad'); return; }
+    if(hit && hit.dup){ lfShowDup(hit); return; }
+    if(hit){ lfChip(`Not a dup: ${hit.pn} is sold out`, 'ok'); return; }
+    const pn = (reads || []).find(r => { const k = lfNorm(r); return k.length >= 5 && k.length <= 14 && /[0-9]/.test(k); });
+    if(pn) lfChip(`Not in inventory: read ${pn}`, 'ok');
+    else lfChip('No part # read: dup NOT checked', 'bad');
+  }catch(e){
+    console.warn('dup check', e);
+    if(!stale()) lfChip('Dup check failed', 'bad');
+  }
+}
+
+function lfShowDup(hit){
+  lfHit = hit; lfSetAdd(1); lfChip('');
+  const onHand = hit.rows.reduce((t, r) => t + (Number(r[1]) || 0), 0);
+  document.getElementById('lfPn').textContent = hit.pn;
+  document.getElementById('lfInfo').textContent = [
+    hit.loc ? 'Shelf ' + hit.loc : 'No shelf yet',
+    onHand ? `Excel qty ${onHand}` : '',
+    hit.live.length ? `${hit.live.length} live listing${hit.live.length > 1 ? 's' : ''}` : 'not live on eBay'
+  ].filter(Boolean).join(' · ');
+  document.getElementById('lfTitle').textContent =
+    (hit.live[0] && hit.live[0][2]) || (hit.rows[0] && hit.rows[0][3]) || '';
+  const a = document.getElementById('lfLink');
+  a.style.display = hit.live.length ? 'inline' : 'none';
+  if(hit.live.length) a.href = 'https://www.ebay.com/itm/' + encodeURIComponent(hit.live[0][0]);
+  document.getElementById('lfDup').style.display = 'block';
+  try{
+    if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    [0, 0.18].forEach(dt => {
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain(), t = audioCtx.currentTime + dt;
+      o.frequency.setValueAtTime(880, t);
+      g.gain.setValueAtTime(0.2, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+      o.connect(g).connect(audioCtx.destination); o.start(t); o.stop(t + 0.15);
+    });
+  }catch(e){}
+}
+function lfSetAdd(n){
+  lfAdd = Math.max(1, Math.min(999, n));
+  document.getElementById('lfQty').textContent = lfAdd;
+  document.getElementById('lfAddBtn').textContent = `Add +${lfAdd} & drop photos`;
+}
+function lfKeep(){                              // different pack, condition...: list it anyway
+  document.getElementById('lfDup').style.display = 'none';
+  lfChip(`Dup of ${lfHit ? lfHit.pn : 'a listed part'}, listing anyway`, 'bad');
+}
+
+// Same request file the Lookup page's "Request qty bump" sends; the desktop applies it.
+async function lfQueueQty(pn, n){
+  if(!driveFolderId) driveFolderId = await ensureDriveFolder();
+  const stamp = Date.now(), form = new FormData();
+  form.append('metadata', new Blob([JSON.stringify({ name: `ford-qty-${stamp}.json`, parents: [driveFolderId] })], { type: 'application/json' }));
+  form.append('file', new Blob([JSON.stringify({ part_number: pn, add_qty: n, queued_ms: stamp, source: 'camera-dup' })], { type: 'application/json' }));
+  const res = await fetchWithTimeout('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart',
+    { method: 'POST', headers: { Authorization: `Bearer ${accessToken}` }, body: form }, 25000);
+  if(!res.ok){ if(res.status === 401) handleDriveAuthFailure(); throw new Error('Drive ' + res.status); }
+}
+
+// It IS a dup: optionally ask for the qty, then move this part's photos to Drive Trash
+// (recoverable) and start the next part.
+let lfBusy = false;
+async function lfDrop(addQty){
+  if(lfBusy || !lfHit) return;
+  if(!accessToken){ toast('Not connected to Drive', true); return; }
+  lfBusy = true;
+  const pn = lfHit.pn, part = partSeq, btns = document.querySelectorAll('#lfDup button');
+  btns.forEach(b => b.disabled = true);
+  try{
+    if(!(await waitForUploads())){ toast('Photo still uploading — try again in a moment', true); return; }
+    if(addQty && !lfHit.queued){ await lfQueueQty(pn, lfAdd); lfHit.queued = lfAdd; }
+    const mine = [...lfPrev, ...queue.filter(q => q.part === part)];
+    for(const it of mine){
+      if(!it.driveId || it.trashed) continue;
+      const res = await fetchWithTimeout(`https://www.googleapis.com/drive/v3/files/${it.driveId}`, {
+        method: 'PATCH', headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ trashed: true }) }, 20000);
+      if(!res.ok && res.status !== 404){ if(res.status === 401) handleDriveAuthFailure(); throw new Error('Drive ' + res.status); }
+      it.trashed = true;
+      if(lastUpload && lastUpload.id === it.driveId) setLastUpload(null);
+    }
+    const added = lfHit.queued;
+    queue.filter(q => q.part === part).forEach(q => { try{ URL.revokeObjectURL(q.thumbUrl); }catch(e){} });
+    queue = queue.filter(q => q.part !== part);
+    shotCount = 0; extendPart = null;
+    clearStrip(); reviveCamera();
+    toast(added ? `+${added} requested for ${pn}. Next part` : `${pn} dropped. Next part`);
+  }catch(e){
+    console.error(e); toast('Could not finish: ' + (e.message || e) + '. Tap again', true);
+  }finally{
+    lfBusy = false; btns.forEach(b => b.disabled = false);
+  }
+}
+
+// true = the photos are in desktop order (or there was nothing to do); false = try Save again
+async function labelFirstFinish(){
+  const items = [...lfPrev, ...queue.filter(q => q.part === partSeq)].sort((a, b) => a.id - b.id);
+  const label = items.find(q => q.isLabel);
+  if(!label || items.length < 2) return true;
+  if(!label.driveId){ toast('The label photo has not uploaded yet', true); return false; }
+  const rest = items.filter(q => q !== label);
+  const order = lfSwapped.has(partSeq)
+    ? [...rest, label]                                   // already swapped: just keep the label last
+    : [rest[rest.length - 1], ...rest.slice(0, -1), label];
+  await applyReorder(order);
+  if(label.id !== Math.max(...items.map(q => q.id))) return false;   // a rename failed (already toasted)
+  lfSwapped.add(partSeq);
+  setLastUpload({ id: label.driveId, name: label.driveName });       // dims ride on the label photo
+  return true;
 }
 
 // ---------- Photoroom processing ----------
@@ -1723,6 +2008,10 @@ async function saveDims(btn){
       toast('Photos still uploading — try again in a moment', true);
       return;
     }
+    if(!(await labelFirstFinish())){
+      toast('Photo order not saved — tap Save dimensions again', true);
+      return;
+    }
     if(!lastUpload){ toast('No uploaded photo to name', true); return; }
     // Manual part number (wrapped tag) -- rides on the photo name like the dims, so the
     // desktop uses it instead of reading the photo with no time-window matching.
@@ -1977,6 +2266,7 @@ function clearStrip(){
   }
   partSeq++;                    // anything left over belongs to the part just finished
   retakeSlots = [];
+  lfReset();
   renderStrip(); updateCounts();
 }
 
@@ -2249,6 +2539,7 @@ function wireDrag(div, item){
 
 let lastThumbTap = { id: null, t: 0 };
 function renderStrip(){
+  lfSaveRec();
   if(stripDragging) return;                        // redrawn when the drag ends
   updateMoreBtn();
   const strip = document.getElementById('strip');
@@ -2301,6 +2592,7 @@ function labelFor(status){
 }
 
 function updateCounts(){
+  lfSaveRec(); lfIdleChip();
   document.getElementById('cQueued').textContent = queue.filter(i=>i.status==='queued').length;
   document.getElementById('cProc').textContent = queue.filter(i=>i.status==='processing').length;
   document.getElementById('cDone').textContent = queue.filter(i=>i.status==='uploaded').length;
