@@ -542,7 +542,7 @@ const PHOTOROOM_API_KEY = "sk_pr_claudemcp20260715_cc09a178cbf6cada50497481326a4
 // Cloud OCR for the Lookup tab. "helloworld" is OCR.space's shared demo key (rate-limited)
 // -- get your OWN free key (25k/mo) at https://ocr.space/ocrapi and replace it here.
 const OCRSPACE_API_KEY = "K88252189388957";
-const APP_VERSION = "v25";   // shown in the header subtitle so you can confirm the deployed version
+const APP_VERSION = "v26";   // shown in the header subtitle so you can confirm the deployed version
 const OUTPUT_SIZE = "1600x1600";
 const PADDING = "5%";
 const DRIVE_FOLDER_NAME = "Ford Parts Photos";
@@ -1785,6 +1785,11 @@ function svView(v){
 }
 
 function setLocIndicator(t){ try{ const e = document.getElementById('topIndicator'); if(e) e.textContent = t; }catch(e){} }
+
+// v26: while the strip is open, pick up new listings by itself (never while a part is picked)
+setInterval(() => {
+  if(svViewMode === 'batch' && !svPickItem && !document.hidden) svLoadBatch(true);
+}, 45000);
 
 async function svLoadBatch(force){
   if(!force && Date.now() - svBatchAt < 60000) return;
