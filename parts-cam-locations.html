@@ -542,7 +542,7 @@ const PHOTOROOM_API_KEY = "sk_pr_claudemcp20260715_cc09a178cbf6cada50497481326a4
 // Cloud OCR for the Lookup tab. "helloworld" is OCR.space's shared demo key (rate-limited)
 // -- get your OWN free key (25k/mo) at https://ocr.space/ocrapi and replace it here.
 const OCRSPACE_API_KEY = "K88252189388957";
-const APP_VERSION = "v28";   // shown in the header subtitle so you can confirm the deployed version
+const APP_VERSION = "v29";   // shown in the header subtitle so you can confirm the deployed version
 const OUTPUT_SIZE = "1600x1600";
 const PADDING = "5%";
 const DRIVE_FOLDER_NAME = "Ford Parts Photos";
@@ -1947,33 +1947,105 @@ function svGotShelf(shelf){
   if(svViewMode === 'batch'){ svAddPickShelf(shelf); svSay('Got ' + shelf + ' — tap Save' + ((+svPickItem.q || 1) > 1 ? ', or + Another shelf to split the qty.' : '.')); }
   else { svFixShelf = shelf; svRenderReview(); svSay('Got ' + shelf + ' — tap Save change.'); }
 }
-// v28 (Dave 12/22 "not reading accurately today, it was yesterday"): the shutter used to OCR the
-// one full photo. Now it reads the cropped + sharpened sign band of the live view (what the old
-// live read used) 3 times, plus the full photo, and takes the shelf most reads agree on.
+// v29 (12/22 "shelf shutter isn't getting the shelf ID"): the reader (Tesseract) returns NOTHING
+// when the white sign sits inside a darker area -- it takes the white box for a picture and
+// skips it. v28 read a wide band (lots of shelf around the sign) and the full photo, so every
+// read came back empty. Now the shutter finds the white sign around the middle of the frame
+// and reads just that, then a few tighter centre crops as backup; the shelf most reads agree
+// on wins (2 agreeing = done at once). Only a shelf that already exists anywhere counts.
+function svCrop(src, sx, sy, cw, ch){
+  const scale = Math.min(3, Math.max(1, 900 / cw));
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(cw * scale)); c.height = Math.max(1, Math.round(ch * scale));
+  const x = c.getContext('2d');
+  x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+  x.drawImage(src, sx, sy, cw, ch, 0, 0, c.width, c.height);
+  return c;
+}
+// The bright (sign) region around the centre: flood-fill the white area from the white pixel
+// nearest the middle, on a small copy of the frame. Returns a crop of it, or null.
+function svSignCrop(src){
+  const W = src.videoWidth || src.width, H = src.videoHeight || src.height;
+  if(!W || !H) return null;
+  const k = 240 / Math.max(W, H), w = Math.max(8, Math.round(W * k)), h = Math.max(8, Math.round(H * k));
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d'); x.drawImage(src, 0, 0, w, h);
+  let d; try{ d = x.getImageData(0, 0, w, h).data; }catch(e){ return null; }
+  const gray = new Uint8ClampedArray(w * h);
+  for(let i = 0, p = 0; i < d.length; i += 4, p++) gray[p] = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+  const thr = _otsu(gray);
+  const white = p => gray[p] > thr;
+  // every white area near the middle (a letter's hole, like inside an "0", is white too) ->
+  // keep the BIGGEST one that looks like a sign, not just the first one found
+  const seen = new Uint8Array(w * h);
+  let best = null;
+  const R = Math.min(w, h) / 3;
+  for(let dy = -R; dy <= R; dy += 2)
+    for(let dx = -R; dx <= R; dx += 2){
+      const sx = (w >> 1) + Math.round(dx), sy = (h >> 1) + Math.round(dy);
+      if(sx < 0 || sy < 0 || sx >= w || sy >= h) continue;
+      const s0 = sy * w + sx;
+      if(seen[s0] || !white(s0)) continue;
+      const st = [s0]; seen[s0] = 1;
+      let x0 = w, y0 = h, x1 = 0, y1 = 0, n = 0;
+      while(st.length){
+        const p = st.pop(), px = p % w, py = (p / w) | 0; n++;
+        if(px < x0) x0 = px; if(px > x1) x1 = px; if(py < y0) y0 = py; if(py > y1) y1 = py;
+        for(const q of [p - 1, p + 1, p - w, p + w]){
+          if(q < 0 || q >= w * h || seen[q] || !white(q)) continue;
+          if((q === p - 1 && px === 0) || (q === p + 1 && px === w - 1)) continue;
+          seen[q] = 1; st.push(q);
+        }
+      }
+      const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+      if(n < w * h * 0.004 || bw * bh > w * h * 0.85 || bw < 10 || bh < 5) continue;   // a speck, or the whole frame
+      if(!best || n > best.n) best = { n, x0, y0, bw, bh };
+    }
+  if(!best) return null;
+  const { x0, y0, bw, bh } = best;
+  const ix = bw * 0.03, iy = bh * 0.06;                                               // just inside the sign's edge
+  return svCrop(src, (x0 + ix) / k, (y0 + iy) / k, (bw - 2 * ix) / k, (bh - 2 * iy) / k);
+}
+function svCentreCrop(src, fw, fh){
+  const W = src.videoWidth || src.width, H = src.videoHeight || src.height;
+  if(!W || !H) return null;
+  const cw = W * fw, ch = H * fh;
+  return svCrop(src, (W - cw) / 2, (H - ch) / 2, cw, ch);
+}
 async function svShelfShot(canvas){
   if(!svWantShelf()){ toast(svViewMode === 'batch' ? 'Tap a part first' : 'Tap Change shelf first', true); return; }
   svPause(); svSay('Reading the shelf sign…');
+  let worker = null;
   try{
-    const worker = await getOcrWorker();
+    worker = await getOcrWorker();
+    // the reader is set up for part #s (capitals only): a "Cat 5-1" sign came out "C5-1" and
+    // matched nothing (or a wrong short shelf). Shelf signs: any letters, spaces and '#'.
+    // ...and read the sign as ONE word: the block mode read a "GC8" sign as "GC38" (a real,
+    // different shelf); single-word mode gave no wrong shelves in testing.
+    try{ await worker.setParameters({ tessedit_char_whitelist: SV_SIGN_CHARS, tessedit_pageseg_mode: '8' }); }catch(e){}
+    const v = svEl('video');
+    const src = canvas || v;                 // the shutter photo (what he aimed at), else the live view
+    const tries = [() => svSignCrop(src), () => svCentreCrop(src, 0.5, 0.33), () => svCentreCrop(src, 0.4, 0.25),
+                   () => svCentreCrop(src, 0.3, 0.2), () => svCentreCrop(src, 0.7, 0.45)];
     const votes = {};
-    const frames = [];
-    for(let i = 0; i < 3; i++){ const f = svFrame(true); if(f) frames.push(f); await new Promise(r => setTimeout(r, 90)); }
-    for(const f of frames){
-      const { data } = await worker.recognize(f);
+    for(const make of tries){
+      const c = make();
+      if(!c) continue;
+      const { data } = await worker.recognize(c);
       const sh = svShelfMatch(data && data.text);
       if(sh){ votes[sh] = (votes[sh] || 0) + 1; if(votes[sh] >= 2) break; }
     }
-    if(!Object.keys(votes).length && canvas){
-      const { data } = await worker.recognize(canvas);
-      const sh = svShelfMatch(data && data.text);
-      if(sh) votes[sh] = 1;
-    }
     const ranked = Object.entries(votes).sort((a, b) => b[1] - a[1]);
+    await svPartChars(worker);
     if(ranked.length && !(ranked[1] && ranked[1][1] === ranked[0][1]) && svWantShelf()){ svGotShelf(ranked[0][0]); return; }
     if(ranked.length > 1){ svSay('Saw ' + ranked.map(r => r[0]).join(' and ') + ' — fill the frame with ONE sign and tap the shutter again.'); svResume(); return; }
-  }catch(e){}
-  svSay("Didn't see a known shelf — fill the frame with the sign and tap the shutter again, or type it below.");
+  }catch(e){ await svPartChars(worker); }
+  svSay("Didn't see a known shelf — point the bracket at the sign and tap the shutter again, or type it below.");
   svResume();
+}
+const SV_SIGN_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-# ';
+async function svPartChars(worker){          // back to the part-# reading set (Scan tag / Lookup)
+  try{ if(worker) await worker.setParameters({ tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-', tessedit_pageseg_mode: '6' }); }catch(e){}
 }
 function svTypedShelf(v){
   const s = String(v || '').replace(/\s+/g, ' ').trim();
