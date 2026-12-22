@@ -552,7 +552,7 @@
 <script>
 const OUTPUT_SIZE = "1600x1600";
 const PADDING = "5%";
-const APP_VERSION = 'v3.20.0';   // bump this when deploying; shown in the header
+const APP_VERSION = 'v3.20.1';   // bump this when deploying; shown in the header
 const APP_DATE = '2026-12-21';   // date of that version -- update it with APP_VERSION
 const PHOTOS_PER_ITEM = 6;   // prompt for dimensions on every 6th shot
 const DRIVE_FOLDER_NAME = "Ford Parts Photos";
@@ -914,10 +914,10 @@ function capturePhoto(){
 }
 
 // ---------- LABEL FIRST + dup search on photo 1 (v3.20, Dave 2026-12-21) ----------
-// Photo 1 is the part-number label; the last photo is the listing's main image. The label is read
+// Photo 1 is the part-number label; photo 2 is the listing's main image (Dave 12/22). The label is read
 // straight away and looked up in locations_index.json, so a part already in stock is caught
 // before the rest of its photos are taken. EXACT matches only -- never a nearby number.
-// On Save the photos are renumbered [last shot, ..., label], so the desktop still gets
+// On Save the label is moved to the end [shot 2, shot 3, ..., label], so the desktop still gets
 // "main photo first, label last". Tapping the viewfinder chip switches back to main-photo-first.
 const LF_KEY = 'partsCamLabelFirst', LF_REC = 'partsCamLabelPart';
 const LF_OCRSPACE = 'K88252189388957';                  // free rate-limited key, same as the Lookup page
@@ -950,7 +950,7 @@ function lfChip(text, cls){
 }
 function lfIdleChip(){                          // before photo 1: say what photo 1 should be
   if(lfPrev.length || queue.some(q => q.part === partSeq)) return;
-  lfChip(lfOn ? 'PHOTO 1 = LABEL · last = main' : 'PHOTO 1 = MAIN · last = label', 'idle');
+  lfChip(lfOn ? 'PHOTO 1 = LABEL · 2nd = main' : 'PHOTO 1 = MAIN · last = label', 'idle');
 }
 function lfToggle(){
   if(!document.getElementById('lfChip').classList.contains('idle')) return;
@@ -1155,9 +1155,7 @@ async function labelFirstFinish(){
   if(!label || items.length < 2) return true;
   if(!label.driveId){ toast('The label photo has not uploaded yet', true); return false; }
   const rest = items.filter(q => q !== label);
-  const order = lfSwapped.has(partSeq)
-    ? [...rest, label]                                   // already swapped: just keep the label last
-    : [rest[rest.length - 1], ...rest.slice(0, -1), label];
+  const order = [...rest, label];                        // v3.20.1: shot 2 = main, label moves last
   await applyReorder(order);
   if(label.id !== Math.max(...items.map(q => q.id))) return false;   // a rename failed (already toasted)
   lfSwapped.add(partSeq);
