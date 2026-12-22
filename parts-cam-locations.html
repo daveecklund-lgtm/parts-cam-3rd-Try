@@ -98,6 +98,10 @@
   #lookupPanel{ margin:0 16px 12px; }
   /* ---- Shelve tab (v20, Dave 2026-12-20) ---- */
   #shelvePanel{ margin:0 16px 12px; }
+  .sv-left{ font-family:'IBM Plex Mono',monospace; font-size:12.5px; color:var(--orange); margin:2px 0 6px; }
+  .vf-back{ position:fixed; right:14px; bottom:18px; z-index:60; display:none; padding:12px 16px; border-radius:24px;
+            border:none; background:var(--orange); color:#1c1d1f; font-family:'Oswald',sans-serif; font-size:15px;
+            font-weight:600; box-shadow:0 2px 10px rgba(0,0,0,0.5); }
   .sv-bar{ display:flex; align-items:center; gap:10px; margin-bottom:8px; }
   .sv-box{ flex:1; display:flex; align-items:center; gap:8px; font-family:'IBM Plex Mono',monospace; font-size:12.5px; color:var(--text); }
   .sv-box input{ width:20px; height:20px; accent-color:var(--orange); }
@@ -358,6 +362,7 @@
 </head>
 <body>
 <div id="app">
+<button id="vfBack" class="vf-back" onclick="vfBackGo()">📷 Camera ▲</button>
 
   <header>
     <div class="brand">
@@ -499,6 +504,7 @@
       </div>
       <div id="svTagNear" class="sv-row" style="flex-wrap:wrap;gap:8px;margin:0 0 6px;"></div>
       <div class="sv-row" style="margin-bottom:6px;"><button class="btn btn-secondary" id="svMultiBtn" onclick="svSetMulti(!svMulti)">☐ Select several → one shelf</button></div>
+      <div id="svLeft" class="sv-left"></div>
       <div class="sv-wheel" id="svWheel"></div>
       <div id="svPick"></div>
       <div class="sv-row">
@@ -555,7 +561,7 @@ const PHOTOROOM_API_KEY = "sk_pr_claudemcp20260715_cc09a178cbf6cada50497481326a4
 // Cloud OCR for the Lookup tab. "helloworld" is OCR.space's shared demo key (rate-limited)
 // -- get your OWN free key (25k/mo) at https://ocr.space/ocrapi and replace it here.
 const OCRSPACE_API_KEY = "K88252189388957";
-const APP_VERSION = "v32";   // shown in the header subtitle so you can confirm the deployed version
+const APP_VERSION = "v33";   // shown in the header subtitle so you can confirm the deployed version
 const OUTPUT_SIZE = "1600x1600";
 const PADDING = "5%";
 const DRIVE_FOLDER_NAME = "Ford Parts Photos";
@@ -646,16 +652,41 @@ async function markConsented(){
   try{ await window.storage.set('driveHasConsented', 'yes'); }catch(e){}
 }
 
+// v33 (Dave 12/22 "the view finder became minimized, and I couldn't bring it back"): the square
+// took whatever height the panel below left over, re-measured on every resize -- the keyboard
+// opening, or a long Recent/Review list, shrank it to 40 px and it stayed there. Now on Shelve
+// it never goes below ~38% of the screen height (the page scrolls instead), it ignores the keyboard,
+// and a "Camera" button brings it back into view whenever it's scrolled off.
 function sizeViewfinder(){
   const wrap = document.querySelector('.viewfinder-wrap');
   const sq = document.getElementById('vfSquare');
   if(!wrap || !sq) return;
+  const a = document.activeElement;
+  if(mode === 'shelve' && a && /INPUT|TEXTAREA/.test(a.tagName) && sq.style.width) return;   // keyboard up
+  const keep = mode === 'shelve' ? Math.min(wrap.clientWidth, Math.round(Math.max(innerHeight, 500) * 0.38)) : 0;
+  wrap.style.minHeight = keep ? keep + 'px' : '';
+  wrap.style.flexShrink = keep ? '0' : '';
   const w = wrap.clientWidth;
-  const h = wrap.clientHeight;
-  const side = Math.max(40, Math.min(w, h));
+  const h = Math.max(wrap.clientHeight, keep);
+  const side = Math.max(keep || 40, Math.min(w, h));
   sq.style.width = side + 'px';
   sq.style.height = side + 'px';
+  vfBackShow();
 }
+function vfBackShow(){
+  const b = document.getElementById('vfBack'), sq = document.getElementById('vfSquare');
+  if(!b || !sq) return;
+  const r = sq.getBoundingClientRect();
+  b.style.display = (mode === 'shelve' && (r.bottom < 60 || r.top > innerHeight - 60)) ? 'block' : 'none';
+}
+function vfBackGo(){
+  const a = document.activeElement; if(a && a.blur) a.blur();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  const app = document.getElementById('app'); if(app && app.scrollTo) app.scrollTo({ top: 0, behavior: 'smooth' });
+  setTimeout(sizeViewfinder, 400);
+}
+window.addEventListener('scroll', vfBackShow, { passive: true });
+document.addEventListener('focusout', () => setTimeout(sizeViewfinder, 300));
 window.addEventListener('resize', sizeViewfinder);
 window.addEventListener('orientationchange', ()=> setTimeout(sizeViewfinder, 250));
 
@@ -1840,11 +1871,30 @@ async function svLoadBatch(force){
     const res = await fetch('shelve_recent.json?v=' + Date.now(), { cache: 'no-store' });
     if(!res.ok) throw new Error('HTTP ' + res.status);
     const d = await res.json();
-    svBatch = { items: d.items || [], review: d.review || [], generated: d.generated };
+    svBatch = { items: (d.items || []).map(svPieces), review: d.review || [], generated: d.generated, left: d.left };
     svBatchAt = Date.now();
   }catch(e){ if(!svBatch.items.length) svSay("Couldn't load the new-listing list (" + e.message + ')'); }
   if(svViewMode === 'batch') svRenderBatch();
   if(svViewMode === 'review') svRenderReview();
+}
+
+// v33 (Dave 12/22 "the quantity did not account for a set of two -- it only counted those as one"):
+// the list's qty is how many LISTING units (sets) there are; a shelf holds pieces, so a
+// "Set of 2" x1 is 2 pieces. Pack size from Part Blaster (pk) or else the title's "Set/Lot/Pack of N".
+function svPackOf(t){
+  t = String(t || '');
+  const m = /\b(?:set|lot|pack|box|case|bag|kit)\s+of\s+(\d{1,3})\b/i.exec(t) || /\b(\d{1,3})\s*-?\s*(?:pack|pk|pcs|pieces)\b/i.exec(t)
+         || /\b(?:qty|quantity)\s*:?\s*(\d{1,3})\b/i.exec(t);
+  if(m && +m[1] > 1 && +m[1] <= 500) return +m[1];
+  return /\bpair\b/i.test(t) ? 2 : 1;
+}
+function svPieces(it){
+  if(it._pc) return it;
+  const sets = Math.max(1, +it.q || 1), pk = Math.max(1, +it.pk || svPackOf(it.t));
+  return Object.assign({}, it, { sets, pk, q: sets * pk, _pc: 1 });
+}
+function svQtyLabel(it){
+  return 'QTY ' + (+it.q || 1) + (it.pk > 1 ? ' (' + (it.sets > 1 ? it.sets + ' × ' : '') + 'set of ' + it.pk + ')' : '');
 }
 
 function svImg(url, cls){
@@ -1859,6 +1909,14 @@ function svBatchList(){
 function svRenderBatch(){
   const list = svBatchList();
   const n = svEl('svBatchN'); if(n) n.textContent = list.length ? '(' + list.length + ')' : '';
+  // v33 (Dave 12/22 "show how many uncategorized parts there are left"): listings still with no shelf
+  const lf = svEl('svLeft');
+  if(lf){
+    const pcs = list.reduce((a, it) => a + (+it.q || 1), 0);
+    const more = Math.max(0, (+svBatch.left || 0) - (svBatch.items || []).length);   // past the 60 shown
+    lf.textContent = list.length ? (list.length + more) + ' listing' + (list.length + more === 1 ? '' : 's') + ' left without a shelf · '
+      + pcs + ' piece' + (pcs === 1 ? '' : 's') + (more ? ' in the ' + list.length + ' shown' : '') + ' (last 7 days)' : '';
+  }
   const w = svEl('svWheel');
   if(!list.length){
     w.innerHTML = '<div class="sv-boxhead">No new listings without a shelf' + (svBatch.generated ? '' : ' (list not loaded yet)') + '.</div>';
@@ -1870,7 +1928,7 @@ function svRenderBatch(){
   w.innerHTML = list.map(it =>
     '<button class="sv-tile' + (on(it) ? ' on' : '') + '" onclick="svPick(\'' + svEsc(it.id) + '\')">'
     + (svMulti && on(it) ? '<div class="sv-tick">✓</div>' : '')
-    + svImg(it.img) + '<div class="sv-tq">QTY ' + svEsc(it.q) + '</div>'
+    + svImg(it.img) + '<div class="sv-tq">' + svEsc(svQtyLabel(it)) + '</div>'
     + '<div class="sv-tp">' + svEsc(it.pn || it.t) + '</div><div class="sv-tp">' + svEsc(it.d) + '</div></button>').join('');
   svRenderPick();
 }
@@ -1902,7 +1960,7 @@ function svShowTagNear(items, label){
   box.appendChild(lab);
   for(const it of items){
     const b = document.createElement('button'); b.className = 'btn btn-secondary sv-tagpick';
-    b.innerHTML = svImg(it.img) + '<span><b>' + svEsc(it.pn || it.t) + '</b><br><small>QTY ' + svEsc(it.q) + ' · ' + svEsc(it.d) + '</small></span>';
+    b.innerHTML = svImg(it.img) + '<span><b>' + svEsc(it.pn || it.t) + '</b><br><small>' + svEsc(svQtyLabel(it)) + ' · ' + svEsc(it.d) + '</small></span>';
     b.onclick = () => { svShowTagNear([]); svTagSelect(it, 'tapped'); };
     box.appendChild(b);
   }
@@ -2117,7 +2175,7 @@ function svRenderPick(){
   if(!svPickItem){ p.innerHTML = svBatchList().length ? '<div class="sv-boxhead">Tap the part you are holding.</div>' : ''; return; }
   const it = svPickItem;
   p.innerHTML = '<div class="sv-card"><div class="sv-pick">' + svImg(it.img)
-    + '<div><div class="sv-qty">QTY ' + svEsc(it.q) + ' — all on one shelf</div>'
+    + '<div><div class="sv-qty">' + svEsc(svQtyLabel(it)) + ' — all on one shelf</div>'
     + '<div class="sv-pn">' + svEsc(it.pn) + '</div><div class="sv-ttl">' + svEsc(it.t) + '</div>'
     + '<div class="sv-ttl">listed ' + svEsc(it.d) + ' ' + svEsc(it.tm) + ' · <a href="https://www.ebay.com/itm/' + svEsc(it.id) + '" target="_blank" rel="noopener">eBay</a></div></div></div>'
     + svShelvesHTML()
@@ -2648,7 +2706,7 @@ async function svBatchSave(){
   if(!it || !shelf) return;
   if(svPickShelves.length > 1){
     const tot = svPickShelves.reduce((a, x) => a + x.q, 0);
-    if(tot !== (+it.q || 1) && !confirm(tot + ' placed but the listing has ' + it.q + '. Save anyway?')) return;
+    if(tot !== (+it.q || 1) && !confirm(tot + ' placed but there are ' + it.q + ' pieces. Save anyway?')) return;
   }
   if(!accessToken){ toast('Connect Drive first', true); return; }
   const btn = svEl('svBatchSaveBtn'); if(btn){ btn.disabled = true; btn.textContent = 'Saving…'; }
