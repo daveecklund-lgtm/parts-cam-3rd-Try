@@ -126,6 +126,12 @@
   .sv-wheel{ display:flex; gap:8px; overflow-x:auto; scroll-snap-type:x mandatory; padding-bottom:6px; -webkit-overflow-scrolling:touch; }
   .sv-tile{ flex:none; width:118px; scroll-snap-align:start; background:var(--panel); border:2px solid var(--line); border-radius:11px; padding:5px; text-align:left; color:var(--text); }
   .sv-tile.on{ border-color:var(--orange); box-shadow:0 0 0 2px rgba(255,106,26,0.35); }
+  .sv-tile{ position:relative; }
+  .sv-shutmode .btn{ flex:1; padding:10px 4px; font-size:14px; white-space:nowrap; background:var(--panel); color:var(--text); border:2px solid var(--line); }
+  .sv-shutmode .btn.on{ background:var(--orange); color:#fff; border-color:var(--orange); }
+  .sv-tagpick{ display:flex; align-items:center; gap:8px; text-align:left; padding:6px 10px; font-size:16px; }
+  .sv-tagpick img, .sv-tagpick .sv-noimg{ width:44px; height:44px; }
+  .sv-tick{ position:absolute; top:8px; right:8px; width:30px; height:30px; border-radius:50%; background:var(--orange); color:#fff; font-size:20px; font-weight:700; display:flex; align-items:center; justify-content:center; }
   .sv-tile img, .sv-noimg{ width:104px; height:104px; object-fit:contain; background:#fff; border-radius:7px; display:block; }
   .sv-noimg{ background:var(--panel-alt); display:flex; align-items:center; justify-content:center; font-size:11px; color:var(--text-dim); }
   .sv-tq{ font-family:'Oswald',sans-serif; font-weight:700; font-size:15px; color:var(--orange); margin-top:3px; }
@@ -486,6 +492,13 @@
       <button id="svTab-review" onclick="svView('review')">Review</button>
     </div>
     <div id="svBatchView" style="display:none;">
+      <div class="sv-row sv-shutmode" style="margin-bottom:6px;align-items:center;">
+        <span style="font-size:13px;color:var(--text-dim);white-space:nowrap;">Shutter:</span>
+        <button class="btn" id="svShutTagBtn" onclick="svSetShutTag(true)">🏷 Part tag</button>
+        <button class="btn" id="svShutShelfBtn" onclick="svSetShutTag(false)">🪧 Shelf sign</button>
+      </div>
+      <div id="svTagNear" class="sv-row" style="flex-wrap:wrap;gap:8px;margin:0 0 6px;"></div>
+      <div class="sv-row" style="margin-bottom:6px;"><button class="btn btn-secondary" id="svMultiBtn" onclick="svSetMulti(!svMulti)">☐ Select several → one shelf</button></div>
       <div class="sv-wheel" id="svWheel"></div>
       <div id="svPick"></div>
       <div class="sv-row">
@@ -542,7 +555,7 @@ const PHOTOROOM_API_KEY = "sk_pr_claudemcp20260715_cc09a178cbf6cada50497481326a4
 // Cloud OCR for the Lookup tab. "helloworld" is OCR.space's shared demo key (rate-limited)
 // -- get your OWN free key (25k/mo) at https://ocr.space/ocrapi and replace it here.
 const OCRSPACE_API_KEY = "K88252189388957";
-const APP_VERSION = "v29";   // shown in the header subtitle so you can confirm the deployed version
+const APP_VERSION = "v31";   // shown in the header subtitle so you can confirm the deployed version
 const OUTPUT_SIZE = "1600x1600";
 const PADDING = "5%";
 const DRIVE_FOLDER_NAME = "Ford Parts Photos";
@@ -1663,6 +1676,7 @@ function svCopyOld(t, done){
 
 // Shutter in Shelve mode: cloud read for hard tags, then tap the right line.
 async function svShutter(canvas){
+  if(svViewMode === 'batch' && svShutTag){ svTagFind(canvas); return; }   // v31: tag search NEVER sets a shelf
   if(svViewMode !== 'scan'){ svShelfShot(canvas); return; }
   svPause();
   svSay('Reading…');
@@ -1756,6 +1770,8 @@ let svBatch = { items: [], review: [] }, svBatchAt = 0;
 let svPickItem = null, svPickShelf = '';
 let svPickShelves = [];          // [{s:shelf, q:qty}] -- one part split over several shelves (12/20)
 let svAddingShelf = false;
+// v30 (Dave 12/22): select several recent listings, one shelf for all of them
+let svMulti = false, svSel = [], svMultiShelf = '';
 let svFixTarget = null, svFixShelf = '';
 let svShelfKeys = null, svLastShelf = '', svLastShelfN = 0;
 const SV_DONE_KEY = 'svBatchDone';
@@ -1776,11 +1792,12 @@ function svView(v){
   svEl('svScanView').style.display = v === 'scan' ? '' : 'none';
   svEl('svBatchView').style.display = v === 'batch' ? '' : 'none';
   svEl('svReviewView').style.display = v === 'review' ? '' : 'none';
-  setLocIndicator(v === 'scan' ? '▲ PART #' : '▲ SHELF SIGN');
+  setLocIndicator(v === 'scan' ? '▲ PART #' : (v === 'batch' && svShutTag) ? '▲ PART TAG' : '▲ SHELF SIGN');
+  svShowTagNear([]);
   svFixTarget = null; svFixShelf = '';
   if(v === 'scan'){ svSay('Hold a part # tag in the frame — it reads on its own.'); svResume(); return; }
   svLoadBatch();
-  if(v === 'batch') svRenderBatch(); else svRenderReview();
+  if(v === 'batch'){ svRenderBatch(); svSetShutTag(svShutTag); } else svRenderReview();
   svResume();
 }
 
@@ -1788,7 +1805,7 @@ function setLocIndicator(t){ try{ const e = document.getElementById('topIndicato
 
 // v26: while the strip is open, pick up new listings by itself (never while a part is picked)
 setInterval(() => {
-  if(svViewMode === 'batch' && !svPickItem && !document.hidden) svLoadBatch(true);
+  if(svViewMode === 'batch' && !svPickItem && !(svMulti && svSel.length) && !document.hidden) svLoadBatch(true);
 }, 45000);
 
 async function svLoadBatch(force){
@@ -1822,17 +1839,165 @@ function svRenderBatch(){
     svPickItem = null; svRenderPick(); return;
   }
   if(svPickItem && !list.some(it => it.id === svPickItem.id)) svPickItem = null;
+  svSel = svSel.filter(id => list.some(it => it.id === id));
+  const on = it => svMulti ? svSel.includes(it.id) : !!(svPickItem && svPickItem.id === it.id);
   w.innerHTML = list.map(it =>
-    '<button class="sv-tile' + (svPickItem && svPickItem.id === it.id ? ' on' : '') + '" onclick="svPick(\'' + svEsc(it.id) + '\')">'
+    '<button class="sv-tile' + (on(it) ? ' on' : '') + '" onclick="svPick(\'' + svEsc(it.id) + '\')">'
+    + (svMulti && on(it) ? '<div class="sv-tick">✓</div>' : '')
     + svImg(it.img) + '<div class="sv-tq">QTY ' + svEsc(it.q) + '</div>'
     + '<div class="sv-tp">' + svEsc(it.pn || it.t) + '</div><div class="sv-tp">' + svEsc(it.d) + '</div></button>').join('');
   svRenderPick();
 }
 
+// ---- v31 (Dave 12/22): search shutter for Recent listings -- point at a part's TAG, tap the
+// shutter, and Recent finds that listing by part # and selects it (select-several: ticks it).
+// Its own shutter mode, so a tag scan can never set a shelf.
+let svShutTag = false;
+function svSetShutTag(on){
+  svShutTag = !!on;
+  const a = svEl('svShutTagBtn'), b = svEl('svShutShelfBtn');
+  if(a) a.classList.toggle('on', svShutTag);
+  if(b) b.classList.toggle('on', !svShutTag);
+  if(svViewMode === 'batch') setLocIndicator(svShutTag ? '▲ PART TAG' : '▲ SHELF SIGN');
+  svShowTagNear([]);
+  if(typeof svShowNear === 'function') svShowNear([]);
+  svRetap = null;
+  svSay(svShutTag ? 'Point at the part\'s tag and tap the shutter to find it in Recent listings.'
+                  : (svMulti ? (svSel.length ? 'Point at the shelf sign and tap the shutter.' : 'Tap every part going on the same shelf.')
+                             : (svPickItem ? 'Point at the shelf sign and tap the shutter.' : 'Tap the part you are holding.')));
+  svResume();
+}
+function svShowTagNear(items, label){
+  const box = svEl('svTagNear'); if(!box) return;
+  box.innerHTML = '';
+  if(!items || !items.length) return;
+  const lab = document.createElement('div'); lab.className = 'lk-choices-label'; lab.style.width = '100%';
+  lab.textContent = label || 'Closest recent listings — tap the right one:';
+  box.appendChild(lab);
+  for(const it of items){
+    const b = document.createElement('button'); b.className = 'btn btn-secondary sv-tagpick';
+    b.innerHTML = svImg(it.img) + '<span><b>' + svEsc(it.pn || it.t) + '</b><br><small>QTY ' + svEsc(it.q) + ' · ' + svEsc(it.d) + '</small></span>';
+    b.onclick = () => { svShowTagNear([]); svTagSelect(it, 'tapped'); };
+    box.appendChild(b);
+  }
+}
+function svItemKeys(it){                         // the part # plus part-#-looking words of the title
+  const ks = new Set();
+  const k = normPN(it.pn); if(k.length >= 3) ks.add(k);
+  for(const t of String(it.t || '').toUpperCase().match(/[A-Z0-9][A-Z0-9\-]{3,}/g) || []){
+    const a = normPN(t); if(a.length >= 4 && /[0-9]/.test(a)) ks.add(a);
+  }
+  return [...ks];
+}
+function svEditDist(a, b){
+  if(Math.abs(a.length - b.length) > 3) return 9;
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for(let i = 1; i <= a.length; i++){
+    const cur = [i];
+    for(let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[b.length];
+}
+// candidates [{key}] from the tag -> {hit: item} | {near: [items]}
+function svTagMatch(cands, list){
+  const keys = list.map(it => ({ it, ks: svItemKeys(it) }));
+  for(const c of cands) for(const x of keys) if(x.ks.includes(c.key)) return { hit: x.it };
+  const score = new Map();
+  for(const c of cands){
+    if(c.key.length < 4) continue;
+    const lc = svLookKey(c.key);
+    for(const x of keys) for(const k of x.ks){
+      let sc = 9;
+      if(svLookKey(k) === lc) sc = 0.5;
+      else {
+        const d = svEditDist(k, c.key);
+        if(d <= (k.length >= 8 ? 2 : 1)) sc = d;
+        else if(k.length >= 5 && c.key.length >= 5 && (k.includes(c.key) || c.key.includes(k))) sc = 2.5;
+      }
+      if(sc < 9 && sc < (score.get(x.it) ?? 9)) score.set(x.it, sc);
+    }
+  }
+  return { near: [...score.entries()].sort((a, b) => a[1] - b[1]).slice(0, 5).map(e => e[0]) };
+}
+async function svTagRead(canvas){                // same reading as Scan tag: Claude, OCR.space, then on-phone
+  let choices = [];
+  try{ const bc = await backendOCR(canvas); if(bc && bc.length) choices = bc; }catch(e){}
+  if(!choices.length){
+    try{
+      const rs = await Promise.allSettled([cloudOCR(fullForOCR(canvas), 2), cloudOCR(cropForOCR(canvas), 2)]);
+      choices = svCandidates(rs.filter(r => r.status === 'fulfilled').map(r => r.value).join('\n'));
+    }catch(e){}
+  }
+  if(!choices.length){
+    try{ const w = await getOcrWorker(); await svPartChars(w);
+         const { data } = await w.recognize(cropForOCR(canvas)); choices = svCandidates(data && data.text); }catch(e){}
+  }
+  return choices.map(c => ({ display: c.display, key: c.key || normPN(c.display) })).filter(c => c.key);
+}
+function svTagSelect(it, how){
+  if(svMulti){
+    const had = svSel.includes(it.id);
+    if(!had) svSel.push(it.id);                            // a scan only ever ticks, never unticks
+    svRenderBatch();
+    svSay('✓ ' + (it.pn || 'part') + (had ? ' was already ticked' : ' ticked') + ' — ' + svSel.length + ' selected.'
+          + (svMultiShelf ? ' Shelf is ' + svMultiShelf + ' — tap Save ' + svSel.length + ', or scan the next tag.' : ' Scan the next tag, or switch the shutter to Shelf sign.'));
+  } else {
+    svPick(it.id);
+    svSetShutTag(false);                                    // ready for the shelf sign
+    svSay('Found ' + (it.pn || 'part') + ' (qty ' + it.q + '). Shutter is on Shelf sign now — point at the shelf sign and tap it.');
+  }
+  svBeep();
+  const tile = [...document.querySelectorAll('#svWheel .sv-tile')].find(t => (t.getAttribute('onclick') || '').includes("'" + it.id + "'"));
+  if(tile) tile.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+}
+async function svTagFind(canvas){
+  svPause(); svSay('Reading the tag…'); svShowTagNear([]);
+  if(typeof svShowNear === 'function') svShowNear([]);
+  await loadLocationIndex();
+  const list = svBatchList();
+  let cands = [];
+  try{ cands = await svTagRead(canvas); }catch(e){}
+  if(!cands.length){ svSay("Couldn't read the tag — fill the frame with the part # and tap the shutter again."); svResume(); return; }
+  const m = svTagMatch(cands, list);
+  if(m.hit){ svTagSelect(m.hit, 'scan'); svResume(); return; }
+  const known = cands.find(c => locIndex && locIndex[c.key]);
+  const shown = (known || cands[0]).display;
+  if(m.near.length){
+    svShowTagNear(m.near, (known ? shown + ' is not in Recent listings. ' : 'Read "' + shown + '". ') + 'Closest recent listings — tap the right one:');
+    svSay('Not sure which part — tap it above, or tap the shutter again.');
+  } else {
+    svSay('"' + shown + '" is not in Recent listings' + (known ? ' (it is a part you already have — probably shelved already).' : '.') + ' Tap the shutter to try again.');
+  }
+  svResume();
+}
+
+function svSetMulti(on){
+  svMulti = !!on; svSel = []; svMultiShelf = '';
+  svPickItem = null; svPickShelf = ''; svPickShelves = []; svAddingShelf = false; svRetap = null;
+  const b = svEl('svMultiBtn'); if(b) b.textContent = svMulti ? '☑ Selecting several — tap to go back to one at a time' : '☐ Select several → one shelf';
+  if(typeof svShowNear === 'function') svShowNear([]);
+  svEl('svBShelf').value = '';
+  svRenderBatch();
+  svSay(svMulti ? 'Tap every part going on the same shelf, then point at the shelf sign and tap the shutter (or type it).'
+                : 'Tap the part you are holding.');
+}
+function svSelItems(){ const list = svBatchList(); return svSel.map(id => list.find(it => it.id === id)).filter(Boolean); }
+
 function svPick(id){
+  if(svMulti){
+    const i = svSel.indexOf(id);
+    if(i >= 0) svSel.splice(i, 1); else svSel.push(id);
+    svRenderBatch();
+    if(svSel.length) svResume();
+    svSay(svSel.length ? svSel.length + ' selected — ' + (svMultiShelf ? 'tap Save, or tap the shutter to read the sign again.' : 'point at the shelf sign and tap the shutter, or type it below.')
+                       : 'Tap every part going on the same shelf.');
+    return;
+  }
   svPickItem = svBatchList().find(it => it.id === id) || null;
   svPickShelf = ''; svPickShelves = []; svAddingShelf = false; svLastShelf = ''; svLastShelfN = 0;
   svEl('svBShelf').value = '';
+  svShowNear([]);
   svRenderBatch();
   if(svPickItem){ svSay('Point at the shelf sign and tap the shutter.'); svResume(); }
 }
@@ -1882,7 +2047,45 @@ function svAddPickShelf(shelf){
   svRenderPick();
 }
 
+function svRenderMulti(){
+  const p = svEl('svPick'), sel = svSelItems();
+  if(!sel.length){ p.innerHTML = '<div class="sv-boxhead">Tap every part going on the same shelf.</div>'; return; }
+  const qty = sel.reduce((a, it) => a + (+it.q || 1), 0);
+  let h = '<div class="sv-card"><div class="sv-qty">' + sel.length + ' selected · ' + qty + ' piece' + (qty === 1 ? '' : 's') + ' in all</div>'
+        + '<div class="sv-ttl">' + sel.map(it => svEsc(it.pn || it.t) + ' ×' + svEsc(it.q)).join(' · ') + '</div>';
+  if(svMultiShelf){
+    h += '<div class="sv-go">→ ' + svEsc(svMultiShelf) + '</div>'
+       + '<button class="btn btn-primary sv-big" id="svMultiSaveBtn" onclick="svMultiSave()">Save ' + sel.length + ' → ' + svEsc(svMultiShelf) + '</button>'
+       + '<button class="btn btn-secondary sv-big" onclick="svMultiShelf=\'\';svRenderPick();svResume();">Read again</button>';
+  } else h += '<div class="sv-go wait">Point at the shelf sign and tap the shutter…</div>';
+  p.innerHTML = h + '</div>';
+}
+async function svMultiSave(){
+  const sel = svSelItems(), shelf = svMultiShelf;
+  if(!sel.length || !shelf) return;
+  if(!accessToken){ toast('Connect Drive first', true); return; }
+  const btn = svEl('svMultiSaveBtn'); if(btn){ btn.disabled = true; btn.textContent = 'Saving ' + sel.length + '…'; }
+  const d = svDoneMap(), failed = [];
+  for(const it of sel){                          // same request as one at a time, once per part
+    try{
+      await svUpload({ part_number: it.pn || it.t, loc: shelf, items: [it.id], rows: [], excel_newest: true,
+                       title: it.t, src: 'batch' });
+      d[it.id] = { ms: Date.now(), pn: it.pn, t: it.t, img: it.img, q: it.q, loc: shelf, tm: new Date().toTimeString().slice(0, 5) };
+      svDoneSet(d);
+    }catch(e){ failed.push(it.id); }
+  }
+  const ok = sel.length - failed.length;
+  svSel = failed;
+  if(!failed.length) svMultiShelf = '';
+  svRenderBatch();
+  if(failed.length){ toast(failed.length + ' not saved — tap Save again', true);
+    svSay('Sent ' + ok + ' of ' + sel.length + ' → ' + shelf + '. ' + failed.length + ' not saved (still selected) — tap Save again.'); }
+  else { toast(ok + ' parts → ' + shelf);
+    svSay('Sent ' + ok + ' part' + (ok === 1 ? '' : 's') + ' → ' + shelf + '. Part Blaster writes eBay + Excel in about a minute. Tap the next parts.'); }
+}
+
 function svRenderPick(){
+  if(svMulti && svViewMode === 'batch') return svRenderMulti();
   const p = svEl('svPick');
   if(!svPickItem){ p.innerHTML = svBatchList().length ? '<div class="sv-boxhead">Tap the part you are holding.</div>' : ''; return; }
   const it = svPickItem;
@@ -1916,6 +2119,7 @@ function svBuildShelves(){
   svShelfKeys = m;
 }
 function svWantShelf(){
+  if(svViewMode === 'batch' && svMulti) return svSel.length > 0 && !svMultiShelf;
   return (svViewMode === 'batch' && svPickItem && (!svPickShelves.length || svAddingShelf)) || (svViewMode === 'review' && svFixTarget && !svFixShelf);
 }
 // OCR text -> a known shelf. Live reads need the same shelf twice in a row; the shutter, once.
@@ -1942,8 +2146,24 @@ function svShelfRead(text, shot){
   return true;
 }
 function svGotShelf(shelf){
+  if(typeof svShowNear === 'function') svShowNear([]);
+  if(svRetap){                                   // retap: replace the last read
+    const r = svRetap; svRetap = null;
+    svBeep(); svPause();
+    if(r.multi){ const old = svMultiShelf; svMultiShelf = shelf; svRenderPick();
+      svSay((old && old !== shelf ? 'Read again: ' + old + ' → ' : 'Read again: ') + shelf + ' — tap Save ' + svSel.length + '.'); return; }
+    if(r.review){ const old = svFixShelf; svFixShelf = shelf; svRenderReview(); svSay((old && old !== shelf ? 'Read again: ' + old + ' → ' : 'Read again: ') + shelf + ' — tap Save change.'); return; }
+    const x = svPickShelves[r.i];
+    if(x && svPickShelves.some((y, j) => j !== r.i && y.s === shelf)){ toast(shelf + ' is already on the list', true); return; }
+    const old = x ? x.s : '';
+    if(x) x.s = shelf; else svPickShelves.push({ s: shelf, q: +(svPickItem && svPickItem.q) || 1 });
+    svAddingShelf = false; svPickShelf = svPickLabel(); svRenderPick();
+    svSay((old && old !== shelf ? 'Read again: ' + old + ' → ' : 'Read again: ') + shelf + ' — tap Save.');
+    return;
+  }
   svBeep();
   svPause();
+  if(svViewMode === 'batch' && svMulti){ svMultiShelf = shelf; svRenderPick(); svSay('Got ' + shelf + ' — tap Save ' + svSel.length + '.'); return; }
   if(svViewMode === 'batch'){ svAddPickShelf(shelf); svSay('Got ' + shelf + ' — tap Save' + ((+svPickItem.q || 1) > 1 ? ', or + Another shelf to split the qty.' : '.')); }
   else { svFixShelf = shelf; svRenderReview(); svSay('Got ' + shelf + ' — tap Save change.'); }
 }
@@ -2012,35 +2232,265 @@ function svCentreCrop(src, fw, fh){
   const cw = W * fw, ch = H * fh;
   return svCrop(src, (W - cw) / 2, (H - ch) / 2, cw, ch);
 }
+// v30 (Dave 12/22: real signs = cream card, bold black letters near the top, raised silver frame
+// brighter than the card, bright handle below, shot from above so the text slopes ~5 degrees).
+// v29 looked for "the white sign" and grabbed the shiny frame. Now: find the LINE OF BOLD LETTERS
+// nearest the middle (dark letter-sized shapes, similar height, in a row), measure its slope,
+// straighten it and crop just that line on clean white. Card colour, frame and handle don't matter.
+function svTextLines(src){
+  const W0 = src.videoWidth || src.width, H0 = src.videoHeight || src.height;
+  if(!W0 || !H0) return [];
+  const k = Math.min(1, 720 / Math.max(W0, H0));
+  const w = Math.round(W0 * k), h = Math.round(H0 * k);
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d'); x.drawImage(src, 0, 0, w, h);
+  let d; try{ d = x.getImageData(0, 0, w, h).data; }catch(e){ return []; }
+  const N = w * h, gray = new Float32Array(N);
+  for(let i = 0, p = 0; p < N; i += 4, p++) gray[p] = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+  // local mean (integral image) -> "dark ink" = clearly darker than its surroundings
+  const I = new Float64Array((w + 1) * (h + 1));
+  for(let y = 0; y < h; y++){ let row = 0; for(let xx = 0; xx < w; xx++){ row += gray[y * w + xx]; I[(y + 1) * (w + 1) + xx + 1] = I[y * (w + 1) + xx + 1] + row; } }
+  const R = Math.max(8, Math.round(Math.min(w, h) / 12));
+  const ink = new Uint8Array(N);
+  for(let y = 0; y < h; y++){
+    const y0 = Math.max(0, y - R), y1 = Math.min(h, y + R + 1);
+    for(let xx = 0; xx < w; xx++){
+      const x0 = Math.max(0, xx - R), x1 = Math.min(w, xx + R + 1);
+      const m = (I[y1 * (w + 1) + x1] - I[y0 * (w + 1) + x1] - I[y1 * (w + 1) + x0] + I[y0 * (w + 1) + x0]) / ((y1 - y0) * (x1 - x0));
+      const g = gray[y * w + xx];
+      ink[y * w + xx] = (g < m - 28 && g < 150) ? 1 : 0;
+    }
+  }
+  // letter-shaped blobs
+  const lab = new Int32Array(N).fill(-1), comps = [];
+  const minH = Math.max(8, h * 0.03), maxH = h * 0.45;
+  for(let p0 = 0; p0 < N; p0++){
+    if(!ink[p0] || lab[p0] >= 0) continue;
+    const id = comps.length, st = [p0]; lab[p0] = id;
+    let x0 = w, y0 = h, x1 = 0, y1 = 0, n = 0, sg = 0;
+    while(st.length){
+      const p = st.pop(), px = p % w, py = (p / w) | 0; n++; sg += gray[p];
+      if(px < x0) x0 = px; if(px > x1) x1 = px; if(py < y0) y0 = py; if(py > y1) y1 = py;
+      if(px > 0 && ink[p - 1] && lab[p - 1] < 0){ lab[p - 1] = id; st.push(p - 1); }
+      if(px < w - 1 && ink[p + 1] && lab[p + 1] < 0){ lab[p + 1] = id; st.push(p + 1); }
+      if(py > 0 && ink[p - w] && lab[p - w] < 0){ lab[p - w] = id; st.push(p - w); }
+      if(py < h - 1 && ink[p + w] && lab[p + w] < 0){ lab[p + w] = id; st.push(p + w); }
+    }
+    const bw = x1 - x0 + 1, bh = y1 - y0 + 1, fill = n / (bw * bh);
+    comps.push({ id, x0, y0, x1, y1, bw, bh, n, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, dark: sg / n,
+                 ok: bh >= minH && bh <= maxH && bw <= bh * 1.6 && bw >= bh * 0.12 && fill > 0.12 && fill < 0.85 });
+  }
+  const L = comps.filter(o => o.ok).sort((a, b) => a.cx - b.cx);
+  // chain letters into lines: next letter close by, about the same height, about level
+  const used = new Set(), lines = [];
+  for(const a of L){
+    if(used.has(a.id)) continue;
+    const ch = [a]; used.add(a.id);
+    let last = a, slope = 0;
+    for(;;){
+      let best = null, bd = 1e9;
+      for(const b of L){
+        if(used.has(b.id) || b.cx <= last.cx) continue;
+        const gap = b.x0 - last.x1, hr = b.bh / last.bh;
+        const ey = last.cy + slope * (b.cx - last.cx);
+        if(gap > last.bh * 0.9 || gap < -last.bw * 0.3 || hr > 1.45 || hr < 0.69 || Math.abs(b.cy - ey) > last.bh * 0.35) continue;
+        const dd = gap + Math.abs(b.cy - ey) * 2;
+        if(dd < bd){ bd = dd; best = b; }
+      }
+      if(!best) break;
+      ch.push(best); used.add(best.id); last = best;
+      if(ch.length >= 2){                                   // running slope through the centres
+        const n = ch.length, mx = ch.reduce((s, o) => s + o.cx, 0) / n, my = ch.reduce((s, o) => s + o.cy, 0) / n;
+        let num = 0, den = 0; for(const o of ch){ num += (o.cx - mx) * (o.cy - my); den += (o.cx - mx) ** 2; }
+        slope = den ? Math.max(-0.4, Math.min(0.4, num / den)) : 0;
+      }
+    }
+    if(ch.length >= 2) lines.push({ ch, slope });
+  }
+  // nearest the middle (where the bracket is) first; ties -> more letters
+  const out = [];
+  for(const ln of lines){
+    const ch = ln.ch, n = ch.length;
+    const mx = ch.reduce((s, o) => s + o.cx, 0) / n, my = ch.reduce((s, o) => s + o.cy, 0) / n;
+    const hh = ch.reduce((s, o) => s + o.bh, 0) / n;
+    const left = Math.min(...ch.map(o => o.x0)), right = Math.max(...ch.map(o => o.x1));
+    const dist = Math.hypot((mx - w / 2) / w, (my - h / 2) / h);
+    out.push({ ln, mx, my, hh, left, right, dist, score: dist - n * 0.01 });
+  }
+  out.sort((a, b) => a.score - b.score);
+  return out.slice(0, 2).map(o => {
+    const ang = Math.atan(o.ln.slope);
+    // straighten around the line centre, at full resolution
+    const mid = (o.left + o.right) / 2;                            // middle of the WORD, not the letter average
+    const S = 1 / k, cxF = mid * S, cyF = (o.my + o.ln.slope * (mid - o.mx)) * S, hF = o.hh * S;
+    const lenF = (o.right - o.left) * S / Math.cos(ang);
+    const scale = Math.min(3, Math.max(0.5, 70 / hF));           // letters ~70 px tall for the reader
+    const ow = Math.round((lenF + hF * 2) * scale), oh = Math.round(hF * 1.9 * scale);
+    const oc = document.createElement('canvas'); oc.width = ow; oc.height = oh;
+    const ox = oc.getContext('2d');
+    ox.fillStyle = '#fff'; ox.fillRect(0, 0, ow, oh);
+    ox.translate(ow / 2, oh / 2); ox.scale(scale, scale); ox.rotate(-ang); ox.translate(-cxF, -cyF);
+    ox.drawImage(src, 0, 0);
+    ox.setTransform(1, 0, 0, 1, 0, 0);
+    // black-on-white: Otsu inside the crop, then a clean white margin
+    const im = ox.getImageData(0, 0, ow, oh), dd = im.data, gg = new Uint8ClampedArray(ow * oh);
+    for(let i = 0, p = 0; i < dd.length; i += 4, p++) gg[p] = 0.299 * dd[i] + 0.587 * dd[i + 1] + 0.114 * dd[i + 2];
+    const t = _otsu(gg);
+    for(let i = 0, p = 0; i < dd.length; i += 4, p++){ const z = gg[p] > t ? 255 : 0; dd[i] = dd[i + 1] = dd[i + 2] = z; }
+    ox.putImageData(im, 0, 0);
+    // the frame edge can sneak into the top/bottom strip: blank rows that are mostly black
+    for(let y = 0; y < oh; y++){
+      if(Math.abs(y - oh / 2) < hF * scale * 0.55) continue;
+      let blk = 0; for(let xx = 0; xx < ow; xx++) if(dd[(y * ow + xx) * 4] === 0) blk++;
+      if(blk > ow * 0.5){ ox.fillStyle = '#fff'; ox.fillRect(0, y, ow, 1); }
+    }
+    const pad = 24, fc = document.createElement('canvas'); fc.width = ow + 2 * pad; fc.height = oh + 2 * pad;
+    const fx = fc.getContext('2d'); fx.fillStyle = '#fff'; fx.fillRect(0, 0, fc.width, fc.height); fx.drawImage(oc, pad, pad);
+    fc._deg = (ang * 180 / Math.PI).toFixed(1); fc._n = o.ln.ch.length;
+    return fc;
+  });
+}
+// Shot from above, letters lean like italics. Try leans and keep the one where the letter strokes
+// stand most upright (sharpest column profile of the black ink).
+function svShear(c, s){
+  const extra = Math.ceil(Math.abs(s) * c.height), o = document.createElement('canvas');
+  o.width = c.width + extra; o.height = c.height;
+  const x = o.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, o.width, o.height);
+  x.setTransform(1, 0, s, 1, s < 0 ? extra : 0, 0); x.drawImage(c, 0, 0);
+  return o;
+}
+function svBestLean(c){
+  const w = c.width, h = c.height, d = c.getContext('2d').getImageData(0, 0, w, h).data;
+  const pts = [];
+  for(let y = 0; y < h; y++) for(let x = 0; x < w; x++) if(d[(y * w + x) * 4] < 128) pts.push(x, y);
+  let best = 0, bv = -1;
+  for(let s = -0.4; s <= 0.401; s += 0.05){
+    const col = new Float32Array(w + h);
+    for(let i = 0; i < pts.length; i += 2) col[Math.round(pts[i] + s * (pts[i + 1] - h / 2) + h / 2)]++;
+    let v = 0; for(let i = 0; i < col.length; i++) v += col[i] * col[i];
+    if(v > bv){ bv = v; best = s; }
+  }
+  return Math.round(best * 100) / 100;
+}
+
+function svScale(c, f){
+  if(f === 1) return c;
+  const o = document.createElement('canvas'); o.width = Math.max(1, Math.round(c.width * f)); o.height = Math.max(1, Math.round(c.height * f));
+  o.getContext('2d').drawImage(c, 0, 0, o.width, o.height); return o;
+}
+// Known shelves one character off what was read, counting look-alikes (8/S/B, 0/O/D, 1/I...) as close.
+const SV_LOOK = { '8': 'B', 'S': 'B', 'B': 'B', '3': 'B', '0': 'O', 'O': 'O', 'D': 'O', 'Q': 'O', '1': 'I', 'I': 'I', 'L': 'I', 'T': 'I',
+                  '5': 'S5', '2': 'Z', 'Z': 'Z', '6': 'G', 'G': 'G', '4': 'A', 'A': 'A' };
+function svLookKey(k){ return k.split('').map(ch => SV_LOOK[ch] || ch).join(''); }
+function svEdit1(a, b){                       // true if a and b are at most one edit apart
+  if(a === b) return true;
+  if(Math.abs(a.length - b.length) > 1) return false;
+  let i = 0, j = 0, e = 0;
+  while(i < a.length && j < b.length){
+    if(a[i] === b[j]){ i++; j++; continue; }
+    if(++e > 1) return false;
+    if(a.length > b.length) i++; else if(b.length > a.length) j++; else { i++; j++; }
+  }
+  return e + (a.length - i) + (b.length - j) <= 1;
+}
+function svShelfNear(texts){
+  svBuildShelves();
+  if(!svShelfKeys) return [];
+  const cands = new Set();
+  for(const t of texts){
+    for(const line of String(t || '').toUpperCase().split(/[\r\n]+/)){
+      const toks = line.trim().split(/\s+/).filter(Boolean);
+      for(let i = 0; i < toks.length; i++) for(let j = i + 1; j <= Math.min(toks.length, i + 3); j++){
+        const k = svShelfKey(toks.slice(i, j).join(' '));
+        if(k.length >= 2) cands.add(k);
+      }
+    }
+  }
+  const score = {};
+  for(const c of cands){
+    const lc = svLookKey(c);
+    for(const k in svShelfKeys){
+      if(Math.abs(k.length - c.length) > 1) continue;
+      let d = 9;
+      if(svLookKey(k) === lc) d = 1; else if(svEdit1(k, c)) d = 2; else if(svEdit1(svLookKey(k), lc)) d = 3;
+      if(d < 9) score[k] = Math.min(score[k] || 9, d);
+    }
+  }
+  return Object.keys(score).sort((a, b) => score[a] - score[b]).slice(0, 5).map(k => svShelfKeys[k]);
+}
+function svShowNear(list){
+  let box = svEl('svNear');
+  if(!box){
+    const st = svEl('svStatus'); if(!st) return;
+    box = document.createElement('div'); box.id = 'svNear'; box.className = 'sv-row';
+    box.style.cssText = 'flex-wrap:wrap;gap:8px;margin:6px 0;';
+    st.parentNode.insertBefore(box, st.nextSibling);
+  }
+  box.innerHTML = '';
+  for(const sh of list || []){
+    const b = document.createElement('button'); b.className = 'btn btn-secondary'; b.textContent = sh;
+    b.style.cssText = 'font-size:20px;padding:10px 16px;';
+    b.onclick = () => { if(svCanTake()){ svShowNear([]); svGotShelf(sh); } else toast('Tap a part first', true); };
+    box.appendChild(b);
+  }
+}
+const SV_UP_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-# ';
+// v30 (Dave 12/22 "retap to read again"): shutter again after a shelf was read = read the sign
+// again and REPLACE that last read (kept if the new read gets nothing).
+let svRetap = null;                           // {i: index in svPickShelves} | {review: true}
+function svCanTake(){ return svWantShelf() || !!svRetap; }
+function svRetapOld(){
+  if(!svRetap) return '';
+  return svRetap.review ? svFixShelf : svRetap.multi ? svMultiShelf : ((svPickShelves[svRetap.i] || {}).s || '');
+}
 async function svShelfShot(canvas){
-  if(!svWantShelf()){ toast(svViewMode === 'batch' ? 'Tap a part first' : 'Tap Change shelf first', true); return; }
-  svPause(); svSay('Reading the shelf sign…');
+  svRetap = null;
+  if(!svWantShelf()){
+    if(svViewMode === 'batch' && svMulti && svSel.length && svMultiShelf) svRetap = { multi: true };
+    else if(svViewMode === 'batch' && !svMulti && svPickItem && svPickShelves.length) svRetap = { i: svPickShelves.length - 1 };
+    else if(svViewMode === 'review' && svFixTarget && svFixShelf) svRetap = { review: true };
+    else { toast(svViewMode === 'batch' ? (svMulti ? 'Tap the parts first' : 'Tap a part first') : 'Tap Change shelf first', true); return; }
+  }
+  svPause(); svSay(svRetap ? 'Reading the sign again…' : 'Reading the shelf sign…'); svShowNear([]);
   let worker = null;
+  const votes = {}, texts = [], src = canvas || svEl('video');
+  const read = async (c, chars, psm, noNear) => {
+    await worker.setParameters({ tessedit_char_whitelist: chars, tessedit_pageseg_mode: psm || '7' });
+    const { data } = await worker.recognize(c);
+    const t = (data && data.text) || ''; if(!noNear) texts.push(t);
+    const sh = svShelfMatch(t); if(sh) votes[sh] = (votes[sh] || 0) + 1;
+  };
   try{
     worker = await getOcrWorker();
-    // the reader is set up for part #s (capitals only): a "Cat 5-1" sign came out "C5-1" and
-    // matched nothing (or a wrong short shelf). Shelf signs: any letters, spaces and '#'.
-    // ...and read the sign as ONE word: the block mode read a "GC8" sign as "GC38" (a real,
-    // different shelf); single-word mode gave no wrong shelves in testing.
-    try{ await worker.setParameters({ tessedit_char_whitelist: SV_SIGN_CHARS, tessedit_pageseg_mode: '8' }); }catch(e){}
-    const v = svEl('video');
-    const src = canvas || v;                 // the shutter photo (what he aimed at), else the live view
-    const tries = [() => svSignCrop(src), () => svCentreCrop(src, 0.5, 0.33), () => svCentreCrop(src, 0.4, 0.25),
-                   () => svCentreCrop(src, 0.3, 0.2), () => svCentreCrop(src, 0.7, 0.45)];
-    const votes = {};
-    for(const make of tries){
-      const c = make();
-      if(!c) continue;
-      const { data } = await worker.recognize(c);
-      const sh = svShelfMatch(data && data.text);
-      if(sh){ votes[sh] = (votes[sh] || 0) + 1; if(votes[sh] >= 2) break; }
+    // 1) the line of letters nearest the bracket, straightened; 4 reads (two sizes, three leans)
+    for(const l of svTextLines(src)){
+      const s = svBestLean(l);
+      for(const [ds, f] of [[0, 0.6], [0, 1], [-0.07, 0.6], [0.07, 0.6]]) await read(svScale(svShear(l, s + ds), f), SV_UP_CHARS);
+      if(!Object.keys(votes).length)                       // "Cat 5-1": small letters too
+        for(const f of [0.6, 1]) await read(svScale(svShear(l, s), f), SV_SIGN_CHARS);
+      if(Object.keys(votes).length) break;
     }
-    const ranked = Object.entries(votes).sort((a, b) => b[1] - a[1]);
-    await svPartChars(worker);
-    if(ranked.length && !(ranked[1] && ranked[1][1] === ranked[0][1]) && svWantShelf()){ svGotShelf(ranked[0][0]); return; }
-    if(ranked.length > 1){ svSay('Saw ' + ranked.map(r => r[0]).join(' and ') + ' — fill the frame with ONE sign and tap the shutter again.'); svResume(); return; }
-  }catch(e){ await svPartChars(worker); }
-  svSay("Didn't see a known shelf — point the bracket at the sign and tap the shutter again, or type it below.");
+    // 2) last resort: the v29 crops (these alone never save a shelf -- only offer it)
+    if(!Object.keys(votes).length)
+      for(const make of [() => svSignCrop(src), () => svCentreCrop(src, 0.5, 0.33), () => svCentreCrop(src, 0.3, 0.2)]){
+        const c = make(); if(c) await read(c, SV_SIGN_CHARS, '8', true);   // junk reads: no look-alike guesses
+      }
+  }catch(e){}
+  await svPartChars(worker);
+  const ranked = Object.entries(votes).sort((a, b) => b[1] - a[1]);
+  const top = ranked[0], second = ranked[1] ? ranked[1][1] : 0;
+  // sure = at least 2 reads agree and nothing else comes close (a wrong shelf is worse than asking)
+  if(top && top[1] >= 2 && top[1] >= 2 * second && svCanTake()){ svGotShelf(top[0]); return; }
+  const kept = svRetapOld() ? ' (still ' + svRetapOld() + ' from the last read)' : '';
+  const near = [];
+  for(const sh of ranked.map(r => r[0]).concat(svShelfNear(texts))) if(!near.includes(sh)) near.push(sh);
+  if(near.length){
+    svShowNear(near.slice(0, 5));
+    svSay('Not sure which shelf — tap it below, or tap the shutter again' + kept + '.');
+    svResume(); return;
+  }
+  svRetap = null;
+  svSay("Didn't see a known shelf" + kept + " — point the bracket at the sign and tap the shutter again, or type it below.");
   svResume();
 }
 const SV_SIGN_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-# ';
@@ -2054,7 +2504,10 @@ function svTypedShelf(v){
   const known = svShelfKeys && svShelfKeys[svShelfKey(s)];
   if(!known && !confirm('"' + s.toUpperCase() + '" is not a shelf used anywhere yet. Use it anyway?')) return;
   const shelf = known || svShortShelf(s).toUpperCase();
-  if(svViewMode === 'batch'){
+  if(svViewMode === 'batch' && svMulti){
+    if(!svSel.length){ toast('Tap the parts first', true); return; }
+    svMultiShelf = shelf; svRenderPick(); svSay(shelf + ' — tap Save ' + svSel.length + '.');
+  } else if(svViewMode === 'batch'){
     if(!svPickItem){ toast('Tap a part first', true); return; }
     svAddPickShelf(shelf);
   } else if(svFixTarget){ svFixShelf = shelf; svRenderReview(); }
