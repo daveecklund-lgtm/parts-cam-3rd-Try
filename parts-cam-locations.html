@@ -542,7 +542,7 @@ const PHOTOROOM_API_KEY = "sk_pr_claudemcp20260715_cc09a178cbf6cada50497481326a4
 // Cloud OCR for the Lookup tab. "helloworld" is OCR.space's shared demo key (rate-limited)
 // -- get your OWN free key (25k/mo) at https://ocr.space/ocrapi and replace it here.
 const OCRSPACE_API_KEY = "K88252189388957";
-const APP_VERSION = "v27";   // shown in the header subtitle so you can confirm the deployed version
+const APP_VERSION = "v28";   // shown in the header subtitle so you can confirm the deployed version
 const OUTPUT_SIZE = "1600x1600";
 const PADDING = "5%";
 const DRIVE_FOLDER_NAME = "Ford Parts Photos";
@@ -1919,9 +1919,9 @@ function svWantShelf(){
   return (svViewMode === 'batch' && svPickItem && (!svPickShelves.length || svAddingShelf)) || (svViewMode === 'review' && svFixTarget && !svFixShelf);
 }
 // OCR text -> a known shelf. Live reads need the same shelf twice in a row; the shutter, once.
-function svShelfRead(text, shot){
+function svShelfMatch(text){
   svBuildShelves();
-  if(!svShelfKeys || !svWantShelf()) return false;
+  if(!svShelfKeys) return '';
   const lines = String(text || '').toUpperCase().split(/[\r\n]+/).map(l => l.trim()).filter(Boolean);
   const cands = [];
   for(const line of lines){
@@ -1932,12 +1932,12 @@ function svShelfRead(text, shot){
   }
   let best = '';
   for(const c of cands){ const k = svShelfKey(c); if(svShelfKeys[k] && k.length > svShelfKey(best).length) best = c; }
-  if(!best) return false;
-  const shelf = svShelfKeys[svShelfKey(best)];
-  if(!shot){
-    if(shelf !== svLastShelf){ svLastShelf = shelf; svLastShelfN = 1; return false; }
-    if(++svLastShelfN < 2) return false;
-  }
+  return best ? svShelfKeys[svShelfKey(best)] : '';
+}
+function svShelfRead(text, shot){
+  if(!svWantShelf()) return false;
+  const shelf = svShelfMatch(text);
+  if(!shelf) return false;
   svGotShelf(shelf);
   return true;
 }
@@ -1947,13 +1947,30 @@ function svGotShelf(shelf){
   if(svViewMode === 'batch'){ svAddPickShelf(shelf); svSay('Got ' + shelf + ' — tap Save' + ((+svPickItem.q || 1) > 1 ? ', or + Another shelf to split the qty.' : '.')); }
   else { svFixShelf = shelf; svRenderReview(); svSay('Got ' + shelf + ' — tap Save change.'); }
 }
+// v28 (Dave 12/22 "not reading accurately today, it was yesterday"): the shutter used to OCR the
+// one full photo. Now it reads the cropped + sharpened sign band of the live view (what the old
+// live read used) 3 times, plus the full photo, and takes the shelf most reads agree on.
 async function svShelfShot(canvas){
   if(!svWantShelf()){ toast(svViewMode === 'batch' ? 'Tap a part first' : 'Tap Change shelf first', true); return; }
   svPause(); svSay('Reading the shelf sign…');
   try{
     const worker = await getOcrWorker();
-    const { data } = await worker.recognize(canvas);
-    if(svShelfRead(data && data.text, true)) return;
+    const votes = {};
+    const frames = [];
+    for(let i = 0; i < 3; i++){ const f = svFrame(true); if(f) frames.push(f); await new Promise(r => setTimeout(r, 90)); }
+    for(const f of frames){
+      const { data } = await worker.recognize(f);
+      const sh = svShelfMatch(data && data.text);
+      if(sh){ votes[sh] = (votes[sh] || 0) + 1; if(votes[sh] >= 2) break; }
+    }
+    if(!Object.keys(votes).length && canvas){
+      const { data } = await worker.recognize(canvas);
+      const sh = svShelfMatch(data && data.text);
+      if(sh) votes[sh] = 1;
+    }
+    const ranked = Object.entries(votes).sort((a, b) => b[1] - a[1]);
+    if(ranked.length && !(ranked[1] && ranked[1][1] === ranked[0][1]) && svWantShelf()){ svGotShelf(ranked[0][0]); return; }
+    if(ranked.length > 1){ svSay('Saw ' + ranked.map(r => r[0]).join(' and ') + ' — fill the frame with ONE sign and tap the shutter again.'); svResume(); return; }
   }catch(e){}
   svSay("Didn't see a known shelf — fill the frame with the sign and tap the shutter again, or type it below.");
   svResume();
