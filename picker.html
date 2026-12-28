@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#1c1d1f">
+<title>Pick List</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<!--
+  Pick list on the phone (Dave 2026-12-28). This page is public code and holds NO sales: the list
+  comes from Dave's private Drive folder (written by Part Blaster, ebay-lister/pick_phone.py, every
+  time Sales is pulled) and the check marks go back the same way. Text is only ever put on the page
+  as text (textContent), never as HTML.
+-->
+<style>
+  :root{
+    --bg:#1c1d1f; --panel:#26282b; --panel-alt:#2f3134; --orange:#ff6a1a; --blue:#4e88b4;
+    --text:#edebe6; --text-dim:#a3a6ac; --success:#5fae6e; --error:#e8695e; --amber:#f0b03f; --line:#3a3c3f;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font-family:'Inter',-apple-system,sans-serif;-webkit-text-size-adjust:100%;}
+  button,a{font-family:inherit;touch-action:manipulation;}
+  button:focus-visible,a:focus-visible{outline:3px solid #8fbfe4;outline-offset:2px;}
+  [hidden]{display:none!important;}
+  #app{max-width:560px;margin:0 auto;padding-bottom:calc(90px + env(safe-area-inset-bottom));}
+  .bar{position:sticky;top:0;z-index:20;background:var(--bg);border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top);}
+  header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 14px 8px;}
+  .back{color:var(--text);text-decoration:none;font-size:14px;padding:10px 12px 10px 0;}
+  h1{font-family:'Oswald',sans-serif;font-size:19px;letter-spacing:.04em;font-weight:600;margin:0;text-transform:uppercase;}
+  .pill{font-family:'IBM Plex Mono',monospace;font-size:11px;padding:9px 12px;border-radius:20px;border:1px solid var(--line);background:var(--panel);color:var(--text-dim);}
+  .pill.on{color:var(--success);border-color:rgba(95,174,110,.4);}
+  .tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:0 14px 10px;}
+  .tab{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--text);font-size:15px;font-weight:600;}
+  .tab.active{background:var(--orange);border-color:var(--orange);color:#1c1d1f;}
+  .status{padding:9px 14px 2px;font-size:12.5px;color:var(--text-dim);line-height:1.45;}
+  .status .ver{background:none;border:0;color:inherit;font-size:inherit;padding:4px 0;text-decoration:underline;}
+
+  .row{display:flex;align-items:stretch;margin:10px 14px 0;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;}
+  .open{flex:1;min-width:0;display:flex;gap:12px;padding:0;border:0;background:none;color:inherit;text-align:left;}
+  .thumb{flex:none;width:104px;min-height:112px;background:#111;display:flex;align-items:center;justify-content:center;color:var(--text-dim);font-size:12px;text-align:center;}
+  .thumb img{width:104px;height:100%;min-height:112px;max-height:140px;object-fit:contain;display:block;}
+  .txt{flex:1;min-width:0;padding:10px 0;}
+  .loc{font-family:'Oswald',sans-serif;font-size:24px;font-weight:600;line-height:1.15;color:var(--amber);overflow-wrap:anywhere;}
+  .loc.none{color:var(--error);font-size:19px;}
+  .pn{font-family:'IBM Plex Mono',monospace;font-size:15px;font-weight:600;margin-top:3px;overflow-wrap:anywhere;}
+  .desc{font-size:13px;line-height:1.35;color:var(--text-dim);margin-top:3px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
+  .qty{font-size:14px;font-weight:600;margin-top:5px;}
+  .qty.many{display:inline-block;background:var(--amber);color:#1c1d1f;border-radius:6px;padding:3px 8px;}
+  .tick{flex:none;width:72px;border:0;border-left:1px solid var(--line);background:var(--panel-alt);color:var(--text);font-size:12.5px;font-weight:600;line-height:1.3;padding:0 4px;}
+  .tick::before{content:'';display:block;width:30px;height:30px;margin:0 auto 6px;border:2.5px solid var(--text-dim);border-radius:8px;}
+  .tick.back2::before{content:'\21A9';border-color:transparent;font-size:24px;line-height:26px;}
+  .empty{margin:44px 26px;text-align:center;color:var(--text-dim);font-size:15px;line-height:1.55;}
+  .empty b{display:block;color:var(--text);font-size:19px;margin-bottom:6px;}
+  .empty a{color:#8fbfe4;display:inline-block;padding:12px;}
+  .toast{position:fixed;left:14px;right:14px;bottom:calc(16px + env(safe-area-inset-bottom));max-width:532px;margin:0 auto;z-index:60;background:#f2efe9;color:#1c1d1f;border-radius:11px;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 6px 6px 15px;min-height:52px;font-size:14.5px;}
+  .toast.up{bottom:auto;top:calc(70px + env(safe-area-inset-top));}
+  .toast button{border:0;background:#1c1d1f;color:#fff;border-radius:8px;min-height:42px;padding:0 16px;font-size:14.5px;font-weight:600;}
+
+  /* one part, full screen */
+  .full{position:fixed;inset:0;z-index:40;background:#000;display:flex;flex-direction:column;}
+  .pics{position:relative;flex:1;min-height:0;}
+  .strip{display:flex;height:100%;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;}
+  .strip::-webkit-scrollbar{display:none;}
+  .strip img{flex:0 0 100%;width:100%;height:100%;object-fit:contain;scroll-snap-align:center;scroll-snap-stop:always;touch-action:pan-x pinch-zoom;}
+  .nophoto{height:100%;display:flex;align-items:center;justify-content:center;color:var(--text-dim);font-size:15px;}
+  .round{position:absolute;min-width:48px;min-height:48px;border-radius:24px;border:0;background:rgba(50,52,56,.88);color:#fff;font-size:15px;font-weight:600;padding:0 16px;}
+  .round.x{right:12px;top:calc(10px + env(safe-area-inset-top));}
+  .round.fl{top:50%;margin-top:-26px;width:52px;height:52px;border-radius:26px;padding:0;font-size:28px;line-height:48px;}
+  .round.l{left:8px;} .round.r{right:8px;}
+  .cnt{position:absolute;left:12px;top:calc(18px + env(safe-area-inset-top));font-size:13px;font-weight:600;padding:7px 11px;border-radius:8px;background:rgba(17,18,20,.86);color:#fff;pointer-events:none;}
+  .info{background:var(--panel);border-top:1px solid var(--line);padding:12px 14px calc(12px + env(safe-area-inset-bottom));}
+  .full.bare .info,.full.bare .round.fl{display:none;}
+  .info .top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;}
+  .info .loc{font-size:34px;} .info .loc.none{font-size:24px;}
+  .info .pn{font-size:18px;} .info .desc{font-size:14px;-webkit-line-clamp:3;} .info .qty{flex:none;font-size:17px;margin-top:4px;text-align:right;max-width:46%;}
+  .also{font-size:13px;color:var(--text-dim);margin-top:2px;}
+  .go{display:grid;grid-template-columns:60px 1fr 60px;gap:8px;margin-top:12px;}
+  .go button{min-height:58px;border-radius:12px;border:1px solid var(--line);background:var(--panel-alt);color:var(--text);font-size:14px;font-weight:600;}
+  .go .main{background:var(--success);border-color:var(--success);color:#10210f;font-size:19px;}
+  .go .main.undo{background:var(--panel-alt);border-color:var(--amber);color:var(--amber);}
+  .go button:disabled{opacity:.35;}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="bar">
+    <header>
+      <a class="back" href="index.html">&lsaquo; Camera</a>
+      <h1>Pick List</h1>
+      <button class="pill" id="pill" type="button">Connecting</button>
+    </header>
+    <div class="tabs"><button class="tab" id="tabTodo" type="button"></button><button class="tab" id="tabDone" type="button"></button></div>
+  </div>
+  <div class="status"><span id="status"></span> <button class="ver" id="ver" type="button"></button></div>
+  <main id="list"></main>
+</div>
+<div class="toast" id="toast" role="status" hidden><span id="toastTxt"></span><button id="toastBtn" type="button">Undo</button></div>
+<div class="full" id="full" role="dialog" aria-modal="true" aria-label="Part" hidden>
+  <div class="pics" id="pics"><div class="strip" id="strip"></div><span class="cnt" id="cnt"></span>
+    <button class="round fl l" id="flipL" type="button" aria-label="Previous photo">&lsaquo;</button>
+    <button class="round fl r" id="flipR" type="button" aria-label="Next photo">&rsaquo;</button>
+    <button class="round x" id="close" type="button">Close</button></div>
+  <div class="info">
+    <div class="top"><div><div class="loc" id="fLoc"></div><div class="also" id="fAlso"></div></div><div class="qty" id="fQty"></div></div>
+    <div class="pn" id="fPn"></div><div class="desc" id="fDesc"></div>
+    <div class="go"><button id="prev" type="button">Prev</button><button class="main" id="main" type="button"></button><button id="next" type="button">Next</button></div>
+  </div>
+</div>
+
+<script>
+const APP_VERSION = 'v1.0.0';     // bump when changing this page; Part Blaster publishes newer versions
+const APP_DATE = '2026-12-28';
+const FOLDER = 'Ford Parts Photos', DATA = 'pick-phone.json';
+const API = 'https://www.googleapis.com/drive/v3/files';
+const $ = id => document.getElementById(id);
+
+let token = null, tokenAt = 0, folderId = null, sum = '';
+let data = null, rows = {}, view = 'todo', busy = false, sending = false, problem = '';
+let at = null, ring = [];                         // the part on full screen, and the ones around it
+
+// ---------- small helpers ----------
+function store(k, v){ try{ if(v === undefined) return JSON.parse(localStorage.getItem(k) || 'null'); localStorage.setItem(k, JSON.stringify(v)); }catch(e){ return null; } }
+function el(tag, cls, text){ const n = document.createElement(tag); if(cls) n.className = cls; if(text != null) n.textContent = text; return n; }
+function web(u){ return typeof u === 'string' && u.startsWith('https://') ? u : ''; }
+function timed(p, ms){ return Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('no answer, check the signal')), ms))]); }
+
+
+async function keep(text){ try{ const c = await caches.open('picker'); await c.put('./_pick', new Response(text)); }catch(e){} }
+async function kept(){ try{ const c = await caches.open('picker'); const r = await c.match('./_pick'); return r ? await r.json() : null; }catch(e){ return null; } }
+
+// ---------- check marks: kept on the phone until the PC has them ----------
+// marks = what he tapped {on, at, sent}, shown right away. One the PC hasn't taken in after 5
+// minutes is sent again (the wanted state, so a repeat does no harm).
+let marks = store('pickMarks') || {};
+function picked(k){ if(marks[k]) return marks[k].on; const p = data && data.picks && data.picks[k]; return !!(p && p.on); }
+function mark(k, on){
+  marks[k] = {on, at: Date.now(), sent: 0}; store('pickMarks', marks);
+  clearTimeout(mark.t); mark.t = setTimeout(send, 1200);
+}
+function tidy(){
+  for(const k in marks){
+    const p = ((data && data.picks) || {})[k];
+    if((p && p.at >= marks[k].at) || (!rows[k] && Date.now() - marks[k].at > 86400000)) delete marks[k];
+  }
+  store('pickMarks', marks);
+}
+function waiting(){ return Object.keys(marks).filter(k => Date.now() - marks[k].sent > 300000); }
+async function send(){
+  const ks = waiting(); if(sending || !ks.length || !token) return;
+  sending = true;
+  try{
+    const acts = ks.map(k => ({k, on: marks[k].on, at: marks[k].at})), f = await folder();
+    await upload({name: `ford-pick-${Date.now()}-${acts.length}.json`, parents:[f]}, {acts});
+    for(const a of acts) if(marks[a.k] && marks[a.k].at === a.at) marks[a.k].sent = Date.now();
+    store('pickMarks', marks); problem = '';
+  }catch(e){ problem = 'Not sent yet: ' + e.message; }
+  sending = false; say();
+  if(Object.values(marks).some(m => !m.sent)) setTimeout(send, problem ? 20000 : 500);
+}
+
+// ---------- Drive ----------
+async function connect(){
+  const url = localStorage.getItem('driveBackendUrl'), secret = localStorage.getItem('driveAppSecret');
+  if(!url || !secret){ pill('Not set up'); return false; }
+  if(token && Date.now() - tokenAt < 45 * 60000) return true;
+  pill('Connecting');
+  const r = await timed(fetch(url + '/token', {headers:{'x-app-secret': secret}}), 75000);   // server may need to wake
+  const d = await r.json().catch(() => ({}));
+  if(!r.ok || !d.access_token) throw new Error('Drive sign-in failed (' + (d.error || r.status) + ')');
+  token = d.access_token; tokenAt = Date.now(); if(d.folder_id) folderId = d.folder_id;
+  pill('Drive on', true); return true;
+}
+async function drive(url, opt = {}, ms = 30000){
+  const r = await timed(fetch(url, Object.assign({}, opt, {headers: Object.assign({Authorization:'Bearer ' + token}, opt.headers)})), ms);
+  if(r.status === 401) token = null;
+  if(!r.ok) throw new Error('Drive error ' + r.status);
+  return r;
+}
+async function find(q, fields){
+  return (await (await drive(`${API}?q=${encodeURIComponent(q + ' and trashed=false')}&orderBy=createdTime&fields=files(${fields})`)).json()).files || [];
+}
+async function folder(){
+  if(folderId) return folderId;
+  const f = await find(`name='${FOLDER}' and mimeType='application/vnd.google-apps.folder'`, 'id');
+  if(!f.length) throw new Error('photo folder not found, open the Camera page once');
+  return folderId = f[0].id;
+}
+async function upload(meta, body){
+  const form = new FormData();
+  form.append('metadata', new Blob([JSON.stringify(meta)], {type:'application/json'}));
+  form.append('file', new Blob([JSON.stringify(body)], {type:'application/json'}));
+  return (await drive('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id', {method:'POST', body: form}, 45000)).json();
+}
+
+
+// The file is made here once, empty, and filled in by Part Blaster each time Sales is pulled
+// (this sign-in can only see files the phone app itself made).
+async function sync(){
+  if(busy) return; busy = true;
+  try{
+    if(!(await connect())){ say(); draw(); return; }
+    const f = await folder(), x = (await find(`'${f}' in parents and name='${DATA}'`, 'id,md5Checksum,size'))[0];
+    if(!x) await upload({name: DATA, parents:[f]}, {});
+    else if(x.md5Checksum !== sum && +x.size > 10){
+      const text = await (await drive(`${API}/${x.id}?alt=media`, {}, 60000)).text(), j = JSON.parse(text);
+      await keep(text); use(j); sum = x.md5Checksum;
+    }
+    problem = ''; send();
+  }catch(e){ problem = e.message; if(!token) pill('Drive off'); }
+  finally{ busy = false; say(); if(!data) draw(); }
+}
+
+// ---------- the list ----------
+function use(j){
+  if(!j || !Array.isArray(j.rows)) return;
+  const fresh = !data || j.run_at !== data.run_at;
+  data = j; rows = {}; for(const r of j.rows) rows[r.k] = r;
+  tidy(); const y = scrollY; draw(); scrollTo(0, y);
+  if(fresh && at) { ring = ring.filter(k => rows[k]); if(!rows[at]) closeFull(); else buttons(); }
+}
+function keys(v){ return data ? data.rows.map(r => r.k).filter(k => picked(k) === (v === 'done')) : []; }
+function qtyText(r){ return r.pk > 1 ? `Qty ${r.q} · set of ${r.pk} = ${r.q * r.pk} pieces` : `Qty ${r.q}`; }
+function same(a, b){ const n = s => String(s || '').toUpperCase().replace(/SHELF/g, '').replace(/[^A-Z0-9]/g, ''); return n(a) === n(b); }
+function shelf(node, r){ const l = r.loc || r.loc2; node.textContent = l || 'No shelf listed'; node.className = 'loc' + (l ? '' : ' none'); }
+function photos(r){ return (r.ph || []).map(web).filter(Boolean); }
+function small(u){ return u.replace(/\$_\d+\./, '$_35.').replace(/s-l\d+\./, 's-l300.'); }
+
+function row(k){
+  const r = rows[k], c = el('article', 'row'), o = el('button', 'open'), th = el('div', 'thumb'), t = el('div', 'txt'), p = photos(r);
+  c.dataset.k = k; o.type = 'button'; o.setAttribute('aria-label', 'Open ' + (r.pn || r.t));
+  if(p.length){ const im = el('img'); im.alt = ''; im.loading = 'lazy'; im.referrerPolicy = 'no-referrer'; im.src = small(p[0]);
+    im.onerror = () => { im.onerror = null; im.src = p[0]; }; th.append(im); } else th.append('No photo');
+  const l = el('div'); shelf(l, r);
+  t.append(l, el('div', 'pn', r.pn || 'No part # on file'), el('div', 'desc', r.t), el('span', 'qty' + (r.q * r.pk > 1 ? ' many' : ''), qtyText(r)));
+  o.append(th, t); o.onclick = () => openFull(k);
+  const b = el('button', 'tick' + (view === 'done' ? ' back2' : ''), view === 'done' ? 'Bring back' : 'Picked'); b.type = 'button';
+  b.setAttribute('aria-label', (view === 'done' ? 'Bring back ' : 'Mark picked: ') + (r.pn || r.t));
+  b.onclick = () => set(k, view !== 'done');
+  c.append(o, b); return c;
+}
+function set(k, on){
+  const r = rows[k]; mark(k, on); draw();
+  toast(`${on ? 'Picked' : 'Back on the list'}: ${r.pn || r.t.slice(0, 40)}`, () => { mark(k, !on); draw(); if(at) show(k); });
+}
+function draw(){
+  const a = keys('todo'), b = keys('done'), list = $('list');
+  $('tabTodo').textContent = `To pick (${a.length})`; $('tabDone').textContent = `Picked (${b.length})`;
+  $('tabTodo').className = 'tab' + (view === 'todo' ? ' active' : ''); $('tabDone').className = 'tab' + (view === 'done' ? ' active' : '');
+  const ks = view === 'done' ? b : a;
+  if(ks.length){ list.replaceChildren(...ks.map(row)); return; }
+  const e = el('div', 'empty');
+  if(!localStorage.getItem('driveBackendUrl') && !data){
+    e.append(el('b', '', 'This phone isn’t connected to Drive yet'), 'Connect once on the Camera page, then come back.', el('br'));
+    const l = el('a', '', 'Open the Camera page'); l.href = 'index.html'; e.append(l);
+  } else if(!data) e.append(el('b', '', problem ? 'Couldn’t load the list' : 'No list yet'), problem || 'Press Sync eBay Sales in Part Blaster. The list shows up here about a minute later.');
+  else if(view === 'done') e.append(el('b', '', 'Nothing picked yet'), 'Parts you check off move here, so you can bring one back.');
+  else e.append(el('b', '', b.length ? 'All picked' : 'Nothing to pick'), b.length ? `${b.length} part${b.length > 1 ? 's' : ''} picked.` : 'No unshipped sales in the last Sales pull.');
+  list.replaceChildren(e);
+}
+function say(){
+  const b = [];
+  if(data && data.run_at) b.push('Sales pulled ' + new Date(data.run_at).toLocaleString('en-US', {weekday:'short', hour:'numeric', minute:'2-digit'}));
+  const n = Object.values(marks).filter(m => !m.sent).length;
+  if(n) b.push(`${n} check mark${n > 1 ? 's' : ''} waiting to send`);
+  if(problem && data) b.push(problem);
+  $('status').textContent = b.join(' · ');
+}
+function pill(t, on){ $('pill').textContent = t; $('pill').className = 'pill' + (on ? ' on' : ''); }
+function toast(t, undo){ $('toastTxt').textContent = t; $('toastBtn').onclick = () => { $('toast').hidden = true; undo(); };
+  $('toast').className = 'toast' + (at ? ' up' : ''); $('toast').hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => $('toast').hidden = true, 6000); }
+
+// ---------- one part, full screen ----------
+function openFull(k){ ring = keys(view); if(!at) history.pushState({pick:1}, ''); document.body.style.overflow = 'hidden'; $('full').hidden = false; show(k); $('main').focus({preventScroll:true}); }
+function shutFull(){ at = null; $('full').hidden = true; $('full').classList.remove('bare'); document.body.style.overflow = ''; $('toast').classList.remove('up'); draw(); }
+function closeFull(){ if(!at) return; if(history.state && history.state.pick) history.back(); else shutFull(); }
+addEventListener('popstate', () => { if(at) shutFull(); });
+function show(k){
+  const r = rows[k]; if(!r) return; const moved = at !== k; at = k;
+  shelf($('fLoc'), r); $('fAlso').textContent = r.loc && r.loc2 && !same(r.loc, r.loc2) ? 'eBay label says ' + r.loc2 : '';
+  $('fQty').textContent = qtyText(r); $('fQty').className = 'qty' + (r.q * r.pk > 1 ? ' many' : '');
+  $('fPn').textContent = r.pn || 'No part # on file'; $('fDesc').textContent = r.t;
+  if(moved){
+    const p = photos(r), s = $('strip'); s.scrollLeft = 0;
+    s.replaceChildren(...(p.length ? p.map((u, i) => { const im = el('img'); im.alt = `Photo ${i + 1} of ${p.length}`; im.decoding = 'async'; im.referrerPolicy = 'no-referrer';
+      if(i > 1) im.loading = 'lazy'; im.src = u; im.onclick = () => $('full').classList.toggle('bare'); return im; }) : [Object.assign(el('div', 'nophoto', 'No photo on the listing'), {style:'flex:0 0 100%'})]));
+    count();
+  }
+  buttons();
+}
+function count(){ const s = $('strip'), n = s.querySelectorAll('img').length, i = Math.round(s.scrollLeft / (s.clientWidth || 1));
+  $('cnt').hidden = !n; $('cnt').textContent = `${Math.min(n, i + 1)} / ${n}`; $('flipL').hidden = i <= 0; $('flipR').hidden = i >= n - 1; }
+function flip(d){ const s = $('strip'); s.scrollTo({left: (Math.round(s.scrollLeft / s.clientWidth) + d) * s.clientWidth, behavior:'smooth'}); }
+function buttons(){
+  const on = picked(at), i = ring.indexOf(at);
+  $('main').textContent = on ? 'Bring back' : 'Picked ✓'; $('main').className = 'main' + (on ? ' undo' : '');
+  $('prev').disabled = i <= 0; $('next').disabled = i < 0 || i >= ring.length - 1;
+}
+$('strip').addEventListener('scroll', count, {passive:true});
+$('flipL').onclick = () => flip(-1); $('flipR').onclick = () => flip(1);
+$('prev').onclick = () => show(ring[ring.indexOf(at) - 1]); $('next').onclick = () => show(ring[ring.indexOf(at) + 1]);
+$('main').onclick = () => {
+  const k = at, on = !picked(k); set(k, on);
+  if(!on){ buttons(); return; }
+  const i = ring.indexOf(k), next = [...ring.slice(i + 1), ...ring.slice(0, i)].find(x => rows[x] && !picked(x));   // on to the next one left
+  if(next) show(next); else closeFull();
+};
+$('close').onclick = closeFull;
+addEventListener('keydown', e => { if(!at) return; if(e.key === 'Escape') closeFull(); if(e.key === 'ArrowLeft') flip(-1); if(e.key === 'ArrowRight') flip(1); });
+
+// ---------- start ----------
+$('tabTodo').onclick = () => { view = 'todo'; draw(); scrollTo(0, 0); };
+$('tabDone').onclick = () => { view = 'done'; draw(); scrollTo(0, 0); };
+$('pill').onclick = () => { if(!localStorage.getItem('driveBackendUrl')) location.href = 'index.html'; else sync(); };
+$('ver').textContent = APP_VERSION; $('ver').title = 'Tap to load the latest version';
+$('ver').onclick = () => location.replace(location.pathname + '?v=' + Date.now());
+document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible') sync(); else send(); });
+addEventListener('online', sync);
+setInterval(() => { if(document.visibilityState === 'visible') sync(); }, 30000);
+(async () => {
+  if(history.state && history.state.pick) history.replaceState(null, '');
+  draw(); say();
+  const old = await kept(); if(old) use(old);
+  await sync();
+  try{                                                            // a newer page is waiting?
+    const m = /APP_VERSION = '([^']+)'/.exec(await (await fetch(location.pathname + '?_=' + Date.now(), {cache:'no-store'})).text());
+    if(m && m[1] !== APP_VERSION) $('ver').textContent = `${APP_VERSION}: tap to update to ${m[1]}`;
+  }catch(e){}
+})();
+</script>
+</body>
+</html>
