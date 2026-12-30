@@ -51,6 +51,10 @@
   .tick{flex:none;width:72px;border:0;border-left:1px solid var(--line);background:var(--panel-alt);color:var(--text);font-size:12.5px;font-weight:600;line-height:1.3;padding:0 4px;}
   .tick::before{content:'';display:block;width:30px;height:30px;margin:0 auto 6px;border:2.5px solid var(--text-dim);border-radius:8px;}
   .tick.back2::before{content:'\21A9';border-color:transparent;font-size:24px;line-height:26px;}
+  .place{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:24px 14px 0;padding-bottom:7px;border-bottom:2px solid var(--blue);font-family:'Oswald',sans-serif;font-size:21px;font-weight:600;line-height:1.25;}
+  .place:first-child{margin-top:12px;}
+  .place span{flex:none;font-family:'Inter',sans-serif;font-size:13px;font-weight:500;color:var(--text-dim);}
+  .aisle{margin:14px 14px -2px;font-size:14.5px;font-weight:600;color:#9cc4e4;}
   .empty{margin:44px 26px;text-align:center;color:var(--text-dim);font-size:15px;line-height:1.55;}
   .empty b{display:block;color:var(--text);font-size:19px;margin-bottom:6px;}
   .empty a{color:#8fbfe4;display:inline-block;padding:12px;}
@@ -110,8 +114,8 @@
 </div>
 
 <script>
-const APP_VERSION = 'v1.0.0';     // bump when changing this page; Part Blaster publishes newer versions
-const APP_DATE = '2026-12-28';
+const APP_VERSION = 'v1.1.0';     // bump when changing this page; Part Blaster publishes newer versions
+const APP_DATE = '2026-12-30';
 const FOLDER = 'Ford Parts Photos', DATA = 'pick-phone.json';
 const API = 'https://www.googleapis.com/drive/v3/files';
 const $ = id => document.getElementById(id);
@@ -223,7 +227,7 @@ function use(j){
 function keys(v){ return data ? data.rows.map(r => r.k).filter(k => picked(k) === (v === 'done')) : []; }
 function qtyText(r){ return r.pk > 1 ? `Qty ${r.q} · set of ${r.pk} = ${r.q * r.pk} pieces` : `Qty ${r.q}`; }
 function same(a, b){ const n = s => String(s || '').toUpperCase().replace(/SHELF/g, '').replace(/[^A-Z0-9]/g, ''); return n(a) === n(b); }
-function shelf(node, r){ const l = r.loc || r.loc2; node.textContent = l || 'No shelf listed'; node.className = 'loc' + (l ? '' : ' none'); }
+function shelf(node, r){ const l = r.loc || r.loc2; node.textContent = l || r.guess || 'No shelf listed'; node.className = 'loc' + (l ? '' : ' none'); }
 function photos(r){ return (r.ph || []).map(web).filter(Boolean); }
 function small(u){ return u.replace(/\$_\d+\./, '$_35.').replace(/s-l\d+\./, 's-l300.'); }
 
@@ -240,6 +244,20 @@ function row(k){
   b.onclick = () => set(k, view !== 'done');
   c.append(o, b); return c;
 }
+// Headings from Dave's rack map: place, then aisle. The PC sends the rows already in walking order.
+function spot(r){ return r.g ? r.g + (r.a ? ' · ' + r.a : '') : ''; }
+function groups(ks){
+  const out = []; let g = null, a = null;
+  for(const k of ks){
+    const r = rows[k];
+    if(r.g && r.g !== g){ g = r.g; a = null;
+      const n = ks.filter(x => rows[x].g === g).length, h = el('h2', 'place', g); h.append(el('span', '', `${n} part${n > 1 ? 's' : ''}`)); out.push(h); }
+    const w = r.a || (ks.some(x => rows[x].g === g && rows[x].a) ? 'Aisle not on the map yet' : '');
+    if(r.g && w !== a){ a = w; if(w) out.push(el('h3', 'aisle', w)); }
+    out.push(row(k));
+  }
+  return out;
+}
 function set(k, on){
   const r = rows[k]; mark(k, on); draw();
   toast(`${on ? 'Picked' : 'Back on the list'}: ${r.pn || r.t.slice(0, 40)}`, () => { mark(k, !on); draw(); if(at) show(k); });
@@ -249,7 +267,7 @@ function draw(){
   $('tabTodo').textContent = `To pick (${a.length})`; $('tabDone').textContent = `Picked (${b.length})`;
   $('tabTodo').className = 'tab' + (view === 'todo' ? ' active' : ''); $('tabDone').className = 'tab' + (view === 'done' ? ' active' : '');
   const ks = view === 'done' ? b : a;
-  if(ks.length){ list.replaceChildren(...ks.map(row)); return; }
+  if(ks.length){ list.replaceChildren(...groups(ks)); return; }
   const e = el('div', 'empty');
   if(!localStorage.getItem('driveBackendUrl') && !data){
     e.append(el('b', '', 'This phone isn’t connected to Drive yet'), 'Connect once on the Camera page, then come back.', el('br'));
@@ -272,13 +290,13 @@ function toast(t, undo){ $('toastTxt').textContent = t; $('toastBtn').onclick = 
   $('toast').className = 'toast' + (at ? ' up' : ''); $('toast').hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => $('toast').hidden = true, 6000); }
 
 // ---------- one part, full screen ----------
-function openFull(k){ ring = keys(view); if(!at) history.pushState({pick:1}, ''); document.body.style.overflow = 'hidden'; $('full').hidden = false; show(k); $('main').focus({preventScroll:true}); }
+function openFull(k){ $('toast').hidden = true; ring = keys(view); if(!at) history.pushState({pick:1}, ''); document.body.style.overflow = 'hidden'; $('full').hidden = false; show(k); $('main').focus({preventScroll:true}); }
 function shutFull(){ at = null; $('full').hidden = true; $('full').classList.remove('bare'); document.body.style.overflow = ''; $('toast').classList.remove('up'); draw(); }
 function closeFull(){ if(!at) return; if(history.state && history.state.pick) history.back(); else shutFull(); }
 addEventListener('popstate', () => { if(at) shutFull(); });
 function show(k){
   const r = rows[k]; if(!r) return; const moved = at !== k; at = k;
-  shelf($('fLoc'), r); $('fAlso').textContent = r.loc && r.loc2 && !same(r.loc, r.loc2) ? 'eBay label says ' + r.loc2 : '';
+  shelf($('fLoc'), r); $('fAlso').textContent = [spot(r), r.loc && r.loc2 && !same(r.loc, r.loc2) ? 'eBay label says ' + r.loc2 : ''].filter(Boolean).join(' · ');
   $('fQty').textContent = qtyText(r); $('fQty').className = 'qty' + (r.q * r.pk > 1 ? ' many' : '');
   $('fPn').textContent = r.pn || 'No part # on file'; $('fDesc').textContent = r.t;
   if(moved){
