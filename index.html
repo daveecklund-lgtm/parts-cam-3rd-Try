@@ -51,7 +51,7 @@
     text-align:center;text-decoration:none;display:block;
   }
   .mode-btn.active{background:var(--orange);border-color:var(--orange);color:#1c1d1f;font-weight:600;}
-  .mode-seg{gap:4px;} .mode-seg .mode-btn{flex:1 1 auto;font-size:9.5px;letter-spacing:-.02em;padding:10px 2px;white-space:nowrap;text-align:center;}   /* seven tabs fit */
+  .mode-seg{gap:2px;} .mode-seg .mode-btn{flex:1 1 auto;font-size:9.5px;letter-spacing:-.02em;padding:10px 1px;white-space:nowrap;text-align:center;}   /* eight tabs fit */
 
   /* Source (inventory lot) -- big and always on the camera screen (Dave 2026-12-16) */
   .src-bar{display:flex;align-items:center;gap:8px;margin:0 16px 10px;flex-shrink:0;
@@ -479,9 +479,11 @@
     <a class="mode-btn" href="parts-cam-locations.html#shelve">Shelve</a>
     <a class="mode-btn" href="parts-cam-locations.html#manifest">Manifest</a>
     <a class="mode-btn" id="pickTab" href="picker.html" style="display:none;">Pick</a>
+    <a class="mode-btn" id="reviseTab" href="revise.html" style="display:none;">Daily 10</a>
     <a class="mode-btn" id="dealsTab" href="deals.html" style="display:none;">Deals</a>
   </div>
   <script>/* Deals tab shows once deals.html is live */fetch('deals.html',{method:'HEAD'}).then(r=>{if(r.ok)document.getElementById('dealsTab').style.display='';}).catch(()=>{});</script>
+  <script>/* Daily 10 tab shows once revise.html is live */fetch('revise.html',{method:'HEAD'}).then(r=>{if(r.ok)document.getElementById('reviseTab').style.display='';}).catch(()=>{});</script>
   <script>/* Pick tab shows once picker.html is live */fetch('picker.html',{method:'HEAD'}).then(r=>{if(r.ok)document.getElementById('pickTab').style.display='';}).catch(()=>{});</script>
 
   <!-- Source = the inventory lot (Parts col J / custom label "<shelf> <SOURCE>"). Stays set
@@ -554,8 +556,8 @@
 <script>
 const OUTPUT_SIZE = "1600x1600";
 const PADDING = "5%";
-const APP_VERSION = 'v3.20.2';   // bump this when deploying; shown in the header
-const APP_DATE = '2026-12-28';   // date of that version -- update it with APP_VERSION
+const APP_VERSION = 'v3.20.3';   // bump this when deploying; shown in the header
+const APP_DATE = '2026-12-31';   // date of that version -- update it with APP_VERSION
 const PHOTOS_PER_ITEM = 6;   // prompt for dimensions on every 6th shot
 const DRIVE_FOLDER_NAME = "Ford Parts Photos";
 

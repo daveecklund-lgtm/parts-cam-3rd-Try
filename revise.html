@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#1c1d1f">
+<title>Daily 10</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<!--
+  Daily 10: revise listings on the phone as a game (Dave 2026-12-31). This page is public code and
+  holds NO listings: the cards come from Dave's private Drive folder (Part Blaster,
+  ebay-lister/revise_phone.py) and his picks go back the same way. Nothing changes on eBay until he
+  presses Update. Text is only ever put on the page as text (textContent), never as HTML.
+-->
+<style>
+  :root{
+    --bg:#1c1d1f; --panel:#26282b; --panel-alt:#2f3134; --orange:#ff6a1a; --blue:#4e88b4;
+    --text:#edebe6; --text-dim:#a3a6ac; --success:#5fae6e; --error:#e8695e; --amber:#f0b03f; --line:#3a3c3f;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font-family:'Inter',-apple-system,sans-serif;-webkit-text-size-adjust:100%;}
+  button,a,input,textarea{font-family:inherit;touch-action:manipulation;}
+  button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #8fbfe4;outline-offset:2px;}
+  [hidden]{display:none!important;}
+  #app{max-width:560px;margin:0 auto;padding-bottom:calc(110px + env(safe-area-inset-bottom));}
+  .bar{position:sticky;top:0;z-index:20;background:var(--bg);border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top);}
+  header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 14px 8px;}
+  .back{color:var(--text);text-decoration:none;font-size:14px;padding:10px 12px 10px 0;background:none;border:0;}
+  h1{font-family:'Oswald',sans-serif;font-size:19px;letter-spacing:.04em;font-weight:600;margin:0;text-transform:uppercase;}
+  .pill{font-family:'IBM Plex Mono',monospace;font-size:11px;padding:9px 12px;border-radius:20px;border:1px solid var(--line);background:var(--panel);color:var(--text-dim);}
+  .pill.on{color:var(--success);border-color:rgba(95,174,110,.4);}
+  .pips{display:flex;gap:5px;padding:0 14px 12px;}
+  .pips i{flex:1;height:9px;border-radius:3px;background:var(--panel-alt);}
+  .pips i.ok{background:var(--success);} .pips i.sk{background:#6b6e74;} .pips i.now{background:var(--orange);}
+  main{padding:0 14px;}
+  .status{padding:10px 14px 0;font-size:12.5px;color:var(--text-dim);line-height:1.45;}
+  .status .ver{background:none;border:0;color:inherit;font-size:inherit;padding:4px 0;text-decoration:underline;}
+
+  .score{display:grid;grid-template-columns:1fr 1fr 1fr;margin:18px 0 6px;border:1px solid var(--line);border-radius:12px;background:var(--panel);}
+  .score div{padding:14px 8px 12px;text-align:center;font-size:12.5px;color:var(--text-dim);line-height:1.35;}
+  .score div+div{border-left:1px solid var(--line);}
+  .score b{display:block;font-family:'Oswald',sans-serif;font-size:32px;line-height:1.1;color:var(--text);font-weight:600;font-variant-numeric:tabular-nums;}
+  .score .hot b{color:var(--orange);}
+  .lead{font-size:16px;line-height:1.5;margin:18px 2px;}
+  .lead b{display:block;font-family:'Oswald',sans-serif;font-size:25px;font-weight:600;line-height:1.25;margin-bottom:5px;}
+  .big{display:block;width:100%;min-height:58px;border-radius:12px;border:0;background:var(--orange);color:#1c1d1f;font-size:18px;font-weight:600;margin-top:10px;padding:8px 14px;}
+  .big.alt{background:var(--panel);color:var(--text);border:1px solid var(--line);font-size:16px;min-height:52px;}
+  .big.go{background:var(--success);color:#10210f;}
+  .big:disabled{background:var(--panel);color:var(--text-dim);border:1px solid var(--line);}
+  h2{font-family:'Oswald',sans-serif;font-size:19px;font-weight:600;margin:28px 0 8px;}
+  .fine{font-size:13.5px;line-height:1.5;color:var(--text-dim);margin:8px 2px;}
+
+  .pics{position:relative;margin:12px -14px 0;height:300px;background:#000;}
+  .strip{display:flex;height:100%;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;}
+  .strip::-webkit-scrollbar{display:none;}
+  .strip img{flex:0 0 100%;width:100%;height:100%;object-fit:contain;scroll-snap-align:center;scroll-snap-stop:always;}
+  .nophoto{flex:0 0 100%;display:flex;align-items:center;justify-content:center;color:var(--text-dim);}
+  .cnt{position:absolute;right:12px;bottom:12px;font-size:13px;font-weight:600;padding:6px 10px;border-radius:8px;background:rgba(17,18,20,.86);color:#fff;pointer-events:none;}
+  .pics.tall{position:fixed;inset:0;z-index:50;height:auto;margin:0;}
+  .shut{position:absolute;right:12px;top:calc(10px + env(safe-area-inset-top));min-width:64px;min-height:48px;border-radius:24px;border:0;background:rgba(50,52,56,.92);color:#fff;font-size:15px;font-weight:600;}
+  .facts{display:grid;grid-template-columns:auto 1fr;gap:5px 14px;margin:14px 0 2px;font-size:14.5px;line-height:1.4;}
+  .facts dt{color:var(--text-dim);} .facts dd{margin:0;overflow-wrap:anywhere;}
+  .facts dd.pn{font-family:'IBM Plex Mono',monospace;font-weight:600;font-size:15.5px;}
+  .facts a,.cmp a{color:#8fbfe4;}
+  fieldset{border:0;border-top:1px solid var(--line);margin:18px 0 0;padding:14px 0 0;min-width:0;}
+  legend{float:left;width:100%;padding:0;font-family:'Oswald',sans-serif;font-size:18px;font-weight:600;margin-bottom:8px;}
+  legend span{font-family:'Inter',sans-serif;font-size:13px;font-weight:500;color:var(--amber);margin-left:8px;}
+  legend+*{clear:both;}
+  .opt{display:flex;align-items:center;gap:12px;width:100%;text-align:left;min-height:52px;margin-bottom:8px;padding:10px 13px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--text);font-size:15.5px;line-height:1.4;}
+  .opt::before{content:'';flex:none;width:20px;height:20px;border-radius:50%;border:2px solid var(--text-dim);}
+  .opt.box::before{border-radius:6px;}
+  .opt[aria-checked=true]{border-color:var(--orange);background:#33291f;}
+  .opt[aria-checked=true]::before{border-color:var(--orange);background:var(--orange);box-shadow:inset 0 0 0 3px #33291f;}
+  .opt small{display:block;font-size:13px;color:var(--text-dim);margin-top:2px;}
+  .opt>span{min-width:0;overflow-wrap:anywhere;}
+  .cmp{font-size:14px;color:var(--text-dim);margin:0 0 10px;line-height:1.45;}
+  textarea,input{display:block;width:100%;border-radius:10px;border:1px solid var(--blue);background:#17181a;color:var(--text);font-size:16px;line-height:1.4;padding:12px;margin-bottom:4px;}
+  .len{font-size:13px;color:var(--text-dim);margin-bottom:8px;} .len.no{color:var(--error);}
+  .foot{position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--bg);border-top:1px solid var(--line);padding:10px 14px calc(10px + env(safe-area-inset-bottom));}
+  .foot div{max-width:532px;margin:0 auto;display:grid;grid-template-columns:84px 1fr;gap:9px;}
+  .foot button{margin:0;min-height:56px;}
+  .rev{display:flex;gap:12px;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:none;color:inherit;padding:12px 0;font-size:14.5px;line-height:1.4;}
+  .rev img,.rev .no{flex:none;width:64px;height:64px;object-fit:contain;background:#111;border-radius:8px;}
+  .rev>span:last-child{min-width:0;overflow-wrap:anywhere;}
+  .rev em{display:block;font-style:normal;color:var(--text-dim);font-size:13.5px;}
+  .rev .ch{color:#9cc4e4;} .rev .bad{color:var(--amber);} .rev .done{color:var(--success);}
+  select{display:block;width:100%;min-height:52px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--text);font:inherit;font-size:16px;padding:0 12px;}
+  select:focus-visible{outline:3px solid #8fbfe4;outline-offset:2px;}
+  .nums{font-size:15px;font-weight:600;margin:12px 2px 0;}
+  .plus{position:fixed;left:0;right:0;top:36%;z-index:60;text-align:center;font-family:'Oswald',sans-serif;font-size:64px;font-weight:700;color:var(--orange);text-shadow:0 3px 18px #000;pointer-events:none;animation:up .9s ease-out both;}
+  @keyframes up{0%{opacity:0;transform:translateY(24px) scale(.8);}25%{opacity:1;transform:none;}100%{opacity:0;transform:translateY(-46px);}}
+  @media (prefers-reduced-motion:reduce){.plus{animation-duration:.9s;animation-name:fade;}@keyframes fade{0%,70%{opacity:1;}100%{opacity:0;}}}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="bar">
+    <header>
+      <a class="back" id="back" href="index.html">&lsaquo; Camera</a>
+      <h1>Daily 10</h1>
+      <button class="pill" id="pill" type="button">Connecting</button>
+    </header>
+    <div class="pips" id="pips" aria-hidden="true"></div>
+  </div>
+  <div class="status"><span id="status"></span> <button class="ver" id="ver" type="button"></button></div>
+  <main id="main"></main>
+</div>
+<div class="foot" id="foot" hidden><div><button class="big alt" id="skip" type="button">Skip</button><button class="big go" id="ok" type="button"></button></div></div>
+
+<script>
+const APP_VERSION = 'v1.0.0';     // bump when changing this page; Part Blaster publishes newer versions
+const FOLDER = 'Ford Parts Photos', DATA = 'revise-phone.json';
+const API = 'https://www.googleapis.com/drive/v3/files';
+const $ = id => document.getElementById(id);
+
+let token = null, tokenAt = 0, folderId = null, sum = '';
+let doc = null, busy = false, problem = '', at = null, view = 'home';
+
+// ---------- small helpers ----------
+function store(k, v){ try{ if(v === undefined) return JSON.parse(localStorage.getItem(k) || 'null'); localStorage.setItem(k, JSON.stringify(v)); }catch(e){ return null; } }
+function el(tag, cls, text){ const n = document.createElement(tag); if(cls) n.className = cls; if(text != null) n.textContent = text; return n; }
+function web(u){ return typeof u === 'string' && u.startsWith('https://') ? u : ''; }
+function timed(p, ms){ return Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('no answer, check the signal')), ms))]); }
+
+function money(n){ return '$' + (+n || 0).toFixed(2); }
+function day(d = new Date()){ return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+
+// ---------- his picks: on the phone until they are sent ----------
+// picks[id] = {ok, skip, title, price, set, new, free}; only a card with ok or skip is decided.
+let picks = store('revisePicks') || {}, asked = store('reviseAsked') || null;   // asked = {at, do}
+function save(){ store('revisePicks', picks); }
+function pk(id){ return picks[id] || (picks[id] = {}); }
+function cards(){ return (doc && doc.cards) || []; }
+function isOpen(c){ return c.st === '' || c.st === 'bad'; }
+function decided(c){ const p = picks[c.id]; return !!(p && (p.ok || p.skip)); }
+function left(){ return cards().filter(c => c.st === '' && !decided(c)); }
+function ready(){ return cards().filter(c => isOpen(c) && decided(c)); }
+
+async function connect(){
+  const url = localStorage.getItem('driveBackendUrl'), secret = localStorage.getItem('driveAppSecret');
+  if(!url || !secret){ pill('Not set up'); return false; }
+  if(token && Date.now() - tokenAt < 45 * 60000) return true;
+  pill('Connecting');
+  const r = await timed(fetch(url + '/token', {headers:{'x-app-secret': secret}}), 75000);   // server may need to wake
+  const d = await r.json().catch(() => ({}));
+  if(!r.ok || !d.access_token) throw new Error('Drive sign-in failed (' + (d.error || r.status) + ')');
+  token = d.access_token; tokenAt = Date.now(); if(d.folder_id) folderId = d.folder_id;
+  pill('Drive on', true); return true;
+}
+async function drive(url, opt = {}, ms = 30000){
+  const r = await timed(fetch(url, Object.assign({}, opt, {headers: Object.assign({Authorization:'Bearer ' + token}, opt.headers)})), ms);
+  if(r.status === 401) token = null;
+  if(!r.ok) throw new Error('Drive error ' + r.status);
+  return r;
+}
+async function find(q, fields){
+  return (await (await drive(`${API}?q=${encodeURIComponent(q + ' and trashed=false')}&orderBy=createdTime&fields=files(${fields})`)).json()).files || [];
+}
+async function folder(){
+  if(folderId) return folderId;
+  const f = await find(`name='${FOLDER}' and mimeType='application/vnd.google-apps.folder'`, 'id');
+  if(!f.length) throw new Error('photo folder not found, open the Camera page once');
+  return folderId = f[0].id;
+}
+async function upload(meta, body){
+  const form = new FormData();
+  form.append('metadata', new Blob([JSON.stringify(meta)], {type:'application/json'}));
+  form.append('file', new Blob([JSON.stringify(body)], {type:'application/json'}));
+  return (await drive('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id', {method:'POST', body: form}, 45000)).json();
+}
+
+
+// ---------- the file: made here once, empty; Part Blaster fills it in ----------
+async function sync(){
+  if(busy) return; busy = true;
+  try{
+    if(!(await connect())){ draw(); return; }
+    const f = await folder(), x = (await find(`'${f}' in parents and name='${DATA}'`, 'id,md5Checksum,size'))[0];
+    if(!x) await upload({name: DATA, parents:[f]}, {});
+    else if(x.md5Checksum !== sum && +x.size > 10){
+      const j = await (await drive(`${API}/${x.id}?alt=media`, {}, 60000)).json(); sum = x.md5Checksum; use(j); }
+    problem = '';
+  }catch(e){ problem = e.message; if(!token) pill('Drive off'); }
+  finally{ busy = false; late(); say(); if(view === 'home' && document.activeElement?.tagName !== 'SELECT') draw(); }
+}
+function use(j){
+  doc = j; store('reviseDoc', j);
+  for(const id in picks){ const c = cards().find(c => c.id === id); if(!c || !isOpen(c)) delete picks[id]; }
+  if(asked && j.asked >= asked.at && j.state !== 'working'){
+    if(j.state === 'error') problem2 = j.msg; else for(const c of cards()) if(c.st === 'bad' && picks[c.id]) delete picks[c.id].ok;   // his choices stay, he saves it again
+    asked = null; store('reviseAsked', null); }
+  save(); if(at && !cards().some(c => c.id === at && isOpen(c))) home();
+}
+let problem2 = '';
+function late(){
+  if(!asked) return; const seen = doc && doc.asked >= asked.at, age = Date.now() - asked.at;
+  if(age > (seen ? 1200000 : asked.do === 'deal' ? 180000 : 900000)){
+    problem2 = seen ? 'This is taking too long. Check Part Blaster.' : 'No answer. Is Part Blaster open on a PC?'; asked = null; store('reviseAsked', null); }
+}
+async function ask(body){
+  if(asked) return; asked = {at: Date.now(), do: body.do}; store('reviseAsked', asked); problem2 = ''; home();
+  try{ if(!(await connect())) throw new Error('Drive is not connected');
+    await upload({name: `ford-revise-${asked.at}.json`, parents:[await folder()]}, Object.assign({at: asked.at}, body)); }
+  catch(e){ asked = null; store('reviseAsked', null); problem2 = 'Not sent: ' + e.message; draw(); }
+}
+function send(){
+  const out = ready().map(c => { const p = picks[c.id]; return p.skip ? {id: c.id, skip: true} : Object.assign({id: c.id}, changes(c)); });
+  if(out.length) ask({do:'post', picks: out});
+}
+
+// ---------- what he changed on one card ----------
+function priceOf(c, p){ return p.price === 'sugg' ? c.sp : p.price === 'own' ? parseFloat(p.priceTxt) : null; }
+function titleOf(c, p){ return (p.title === 'idea' ? c.idea : p.title === 'own' ? (p.titleTxt || '') : c.t).split(/\s+/).join(' ').trim(); }
+function changes(c){
+  const p = pk(c.id), o = {}, t = titleOf(c, p), v = priceOf(c, p);
+  if(t && t !== c.t) o.title = t;
+  if(v && Math.abs(v - c.p) > 0.004) o.price = +v.toFixed(2);
+  if(p.new && c.cn) o.new = true;
+  if(p.free && c.cf) o.free = true;
+  return o;
+}
+function wrong(c){
+  const p = pk(c.id), t = titleOf(c, p);
+  if(!t) return 'Type a title first'; if(t.length > 80) return `Title is ${t.length - 80} over 80`;
+  if(p.price === 'own'){ const v = parseFloat(p.priceTxt); if(!(v >= 0.99 && v <= 50000)) return 'Type a price first'; }
+  return '';
+}
+function lines(c){
+  const o = changes(c), s = [];
+  if(o.title) s.push('Title: ' + o.title);
+  if(o.price) s.push(`Price: ${money(c.p)} to ${money(o.price)}`);
+  if(o.new) s.push('Condition: New'); if(o.free) s.push('Shipping: free');
+  return s;
+}
+function odd(c){ const o = changes(c), base = c.p, v = o.price; return v && (v < base * .5 || v > base * 2.5) ? `Big change from ${money(base)}. Tap to check it.` : ''; }
+
+// ---------- score ----------
+function hist(){ return (doc && doc.hist) || {}; }
+function todays(){                                   // sent points, plus what's decided but not sent yet
+  const h = hist()[day()], cs = cards(); let n = (h && h.pts) || 0;
+  for(const c of cs) if(c.st === '' && picks[c.id] && picks[c.id].ok) n += c.pts;
+  if(cs.length && doc.full !== doc.day && !left().length && ready().length) n += 50;
+  return n;
+}
+function streak(){
+  const h = hist(), d = new Date(); let n = 0;
+  if(h[day(d)] || ready().some(c => picks[c.id].ok)) n = 1;
+  for(;;){ d.setDate(d.getDate() - 1); if(!(h[day(d)] && h[day(d)].n)) return n; n++; }
+}
+
+// ---------- home ----------
+function pips(){
+  const cs = cards(); $('pips').hidden = !cs.length;
+  $('pips').replaceChildren(...cs.map(c => el('i', c.id === at ? 'now' : c.st === 'skip' || (picks[c.id] || {}).skip ? 'sk' : (c.st && c.st !== 'bad') || decided(c) ? 'ok' : '')));
+}
+function btn(t, cls, fn){ const b = el('button', 'big ' + cls, t); b.type = 'button'; b.onclick = fn; return b; }
+function lead(b, t){ const p = el('p', 'lead'); p.append(el('b', '', b), t); return p; }
+function thumb(c){ const u = web((c.ph || [])[0]); if(!u) return el('span', 'no'); const i = el('img'); i.alt = ''; i.loading = 'lazy'; i.referrerPolicy = 'no-referrer';
+  i.src = u.replace(/s-l\d+\./, 's-l300.'); i.onerror = () => { i.onerror = null; i.src = u; }; return i; }
+const ST = {sent:['Updating on eBay', ''], done:['Updated on eBay', 'done'], skip:['Skipped', ''], chk:['Left alone', 'bad'], bad:['Not changed. Tap to fix it.', 'bad']};
+function rowOf(c){
+  const r = el('button', 'rev'), t = el('span'), s = isOpen(c) && decided(c) ? null : ST[c.st]; r.type = 'button';
+  t.append(c.pn || c.t.slice(0, 40), el('em', '', c.t));
+  if(s) t.append(el('em', s[1], s[0]));
+  else if(picks[c.id].skip) t.append(el('em', '', 'Skip: leave it alone'));
+  else { const l = lines(c); if(!l.length) t.append(el('em', '', 'Keep as is')); for(const x of l) t.append(el('em', 'ch', x)); }
+  const w = c.msg || (isOpen(c) && decided(c) && odd(c)); if(w) t.append(el('em', 'bad', w));
+  r.append(thumb(c), t);
+  r.onclick = () => { if(isOpen(c)) show(c.id); else window.open('https://www.ebay.com/itm/' + encodeURIComponent(c.id), '_blank', 'noopener'); };
+  return r;
+}
+function draw(){
+  const m = $('main'), cs = cards(), out = [], l = left(), r = ready(), today = !!(doc && doc.day === day());
+  $('foot').hidden = view !== 'card'; pips();
+  if(view === 'card') return;
+  const sc = el('div', 'score');
+  for(const [n, t, hot] of [[streak(), 'day streak', 1], [todays(), 'points today'], [((doc && doc.wins) || []).length, 'revised and sold']]){
+    const d = el('div', hot && n ? 'hot' : ''); d.append(el('b', '', n), t); sc.append(d); }
+  out.push(sc);
+  if(!localStorage.getItem('driveBackendUrl')){
+    out.push(lead('Not connected to Drive yet', 'Connect once on the Camera page, then come back.')); m.replaceChildren(...out); return; }
+  if(problem2) out.push(el('p', 'fine', problem2));
+  if(asked){
+    const seen = doc && doc.asked >= asked.at;
+    out.push(asked.do === 'deal' ? lead('Dealing your cards', (seen && doc.msg) || 'Asking Part Blaster. This takes a minute or two.')
+      : lead('Sending to eBay', seen ? 'Part Blaster is updating them now. You can close this page.' : 'Asking Part Blaster.')); }
+  else if(l.length){
+    const n = cs.filter(c => c.st === '').length;
+    out.push(lead(l.length === n ? `${n} cards to play` : `${l.length} to go`, 'These are your oldest listings with no sales. Keep, fix or skip each one.'),
+      btn(l.length === n ? 'Start' : 'Keep going', '', () => show(l[0].id))); }
+  else if(!r.length) out.push(today ? lead('Done for today', 'New cards tomorrow.') : lead('Ready for today’s 10?', 'Your oldest listings with no sales, one card at a time.'));
+  if(!asked && r.length){
+    const n = r.filter(c => !picks[c.id].skip && lines(c).length).length;
+    out.push(el('h2', '', 'Ready to send'), ...r.map(rowOf));
+    if(n) out.push(el('p', 'fine', `Nothing has changed on eBay yet. This edits the live listing${n > 1 ? 's' : ''}, and puts new titles and prices in Excel too.`));
+    out.push(btn(n ? `Update ${n} on eBay` : 'Save these', 'go', send)); }
+  if(!asked && !today && (!cs.length || !l.length || doc.day < day())) out.push(btn('Deal today’s 10', r.length || l.length ? 'alt' : '', () => {
+    if(r.length && !confirm(`You have ${r.length} card${r.length > 1 ? 's' : ''} not sent yet. Deal new ones and lose those picks?`)) return; ask({do:'deal'}); }));
+  const sent = cs.filter(c => c.st && !(isOpen(c) && decided(c)));
+  if(sent.length) out.push(el('h2', '', today ? 'Today' : 'Last round'), ...sent.map(rowOf));
+  const w = ((doc && doc.wins) || []).slice(-10).reverse();
+  if(w.length) out.push(el('h2', '', 'Revised and sold'), ...w.map(x => el('p', 'fine', x.t)));
+  if(doc && (doc.fixes || []).length) out.push(...fixes());
+  out.push(el('h2', '', 'Points'), el('p', 'fine', 'Each card is worth 10, plus 5 for every item marked “worth a look”. Keeping and changing score the same. Finish all 10 for 50 more. When one of them sells, that’s 100.'));
+  m.replaceChildren(...out);
+}
+// Every fix Part Blaster makes, with counts from its own logs (Dave 12/31: "for ongoing review of the process").
+let fixAt = store('reviseFix') || '';
+function fixes(){
+  const s = el('select'), f = doc.fixes.find(x => x.k === fixAt), out = [el('h2', '', 'What the tool fixes'), s], num = n => (+n).toLocaleString('en-US');
+  s.setAttribute('aria-label', 'What the tool fixes'); s.append(new Option('Pick a fix to review', ''));
+  for(const g of new Set(doc.fixes.map(x => x.g))){ const o = el('optgroup'); o.label = g;
+    for(const x of doc.fixes) if(x.g === g) o.append(new Option(x.name + (x.n == null ? '' : ` (${num(x.n)})`), x.k)); s.append(o); }
+  s.value = f ? f.k : ''; s.onchange = () => { fixAt = s.value; store('reviseFix', fixAt); const y = scrollY; draw(); scrollTo(0, y); $('main').querySelector('select').focus({preventScroll:true}); };
+  if(!f) return out;
+  out.push(el('p', 'nums', f.n == null ? 'The tool doesn’t keep a count of this one.' : f.m == null ? `${num(f.n)} waiting` : `${num(f.n)} so far · ${num(f.m)} in the last 30 days`), el('p', 'fine', f.what), el('p', 'fine', 'When: ' + f.when));
+  for(const x of f.ex || []){ const r = el('button', 'rev'), t = el('span'); r.type = 'button'; t.append(x.t || 'Listing ' + x.id, el('em', 'ch', x.x)); if(x.d) t.append(el('em', '', x.d)); r.append(t);
+    r.onclick = () => window.open('https://www.ebay.com/itm/' + encodeURIComponent(x.id), '_blank', 'noopener'); out.push(r); }
+  return out;
+}
+function home(){ at = null; view = 'home'; $('back').textContent = '\u2039 Camera'; draw(); scrollTo(0, 0); }
+
+// ---------- one card ----------
+function group(name, flag, ...kids){ const f = el('fieldset'), g = el('legend', '', name); if(flag) g.append(el('span', '', 'worth a look')); f.append(g, ...kids.filter(Boolean)); return f; }
+function opt(on, text, small, fn, box){ const b = el('button', 'opt' + (box ? ' box' : '')), s = el('span', '', text); b.type = 'button'; b.setAttribute('role', box ? 'checkbox' : 'radio');
+  b.setAttribute('aria-checked', on); if(small) s.append(el('small', '', small)); b.append(s); b.onclick = fn; return b; }
+function show(id){
+  const c = cards().find(c => c.id === id); if(!c) return home();
+  if(view !== 'card') history.pushState({card:1}, '');
+  at = id; view = 'card'; $('back').textContent = '\u2039 Score'; paint(c, true); scrollTo(0, 0);
+}
+function paint(c, whole){
+  const p = pk(c.id), again = fn => () => { fn(); save(); paint(c); }, y = scrollY;
+  pips(); $('foot').hidden = false; foot(c);
+  const ph = (c.ph || []).map(web).filter(Boolean);
+  let top = whole ? null : $('main').querySelector('.pics');
+  if(!top){
+    top = el('div', 'pics'); const s = el('div', 'strip'), n = el('span', 'cnt', `1 / ${ph.length}`), x = el('button', 'shut', 'Close'); x.type = 'button'; x.hidden = true;
+    s.append(...(ph.length ? ph.map((u, i) => { const im = el('img'); im.alt = `Photo ${i + 1} of ${ph.length}`; im.referrerPolicy = 'no-referrer'; if(i > 1) im.loading = 'lazy'; im.src = u;
+      im.onclick = () => { if(!top.classList.contains('tall')) tall(true); }; return im; }) : [el('div', 'nophoto', 'No photo on the listing')]));
+    const tall = on => { const i = Math.round(s.scrollLeft / (s.clientWidth || 1)); top.classList.toggle('tall', on); x.hidden = !on; $('foot').hidden = on; s.scrollLeft = i * s.clientWidth; };
+    x.onclick = () => tall(false); n.hidden = !ph.length;
+    s.addEventListener('scroll', () => { n.textContent = `${Math.min(ph.length, Math.round(s.scrollLeft / (s.clientWidth || 1)) + 1)} / ${ph.length}`; }, {passive:true});
+    top.append(s, n, x);
+  }
+  const facts = el('dl', 'facts'), add = (k, v, cls) => { if(v) facts.append(el('dt', '', k), typeof v === 'string' ? el('dd', cls || '', v) : v); };
+  add('Part #', c.pn || 'None on file', 'pn'); add('Condition', c.cond); add('Package', c.dims); add('Watchers', c.w ? String(c.w) : ''); add('Age', c.days > 60 ? `${Math.round(c.days / 30)} months in stock` : `${c.days} days in stock`); add('On eBay', `${c.q} available`);
+  const li = el('dd'), a = el('a', '', 'Open on eBay'); a.href = 'https://www.ebay.com/itm/' + encodeURIComponent(c.id); a.target = '_blank'; a.rel = 'noopener noreferrer'; li.append(a); add('Listing', li);
+
+  // title
+  const mode = p.title || 'keep', ti = [opt(mode === 'keep', c.t, `Keep it · ${c.t.length} of 80`, again(() => p.title = 'keep'))];
+  if(c.idea) ti.push(opt(mode === 'idea', c.idea, `Suggested · ${c.idea.length} of 80`, again(() => p.title = 'idea')));
+  ti.push(opt(mode === 'own', 'Edit it myself', '', again(() => { if(p.titleTxt == null) p.titleTxt = mode === 'idea' ? c.idea : c.t; p.title = 'own'; })));
+  if(mode === 'own'){
+    const x = el('textarea'), n = el('div', 'len'), cnt = () => { const k = titleOf(c, p).length; n.textContent = `${k} of 80`; n.className = 'len' + (k > 80 ? ' no' : ''); };
+    x.rows = 3; x.value = p.titleTxt || ''; x.setAttribute('aria-label', 'New title'); x.oninput = () => { p.titleTxt = x.value; save(); cnt(); foot(c); }; cnt(); ti.push(x, n); }
+
+  // price
+  const pm = p.price || 'keep', now = c.p, pr = [], cm = el('p', 'cmp');
+  if(c.comp){ cm.append(`Lowest other seller${c.u ? ' of a new one' : ''}: ${money(c.comp)} with shipping${c.n > 1 ? ' for one' : ''}. `); const u = web(c.cu); if(u){ const k = el('a', '', 'See it'); k.href = u; k.target = '_blank'; k.rel = 'noopener noreferrer'; cm.append(k); } }
+  else cm.append('No other seller found on eBay.');
+  pr.push(cm, opt(pm === 'keep', `Keep ${money(now)}`, c.n > 1 ? `for all ${c.n}` : '', again(() => p.price = 'keep')));
+  if(c.sp) pr.push(opt(pm === 'sugg', money(c.sp), `Suggested · ${money(Math.abs(c.p - c.sp))} ${c.sp < c.p ? 'less' : 'more'}, ${c.sp > c.comp * c.n ? 'our lowest price' : 'just under them'}`, again(() => p.price = 'sugg')));
+  pr.push(opt(pm === 'own', 'Type a price', '', again(() => p.price = 'own')));
+  if(pm === 'own'){ const x = el('input'); x.type = 'text'; x.inputMode = 'decimal'; x.placeholder = now.toFixed(2); x.value = p.priceTxt || ''; x.setAttribute('aria-label', 'New price');
+    x.oninput = () => { p.priceTxt = x.value.replace(/[$,\s]/g, ''); save(); foot(c); }; pr.push(x); }
+
+  const look = k => (c.look || []).includes(k), kids = [top, facts, group('Title', look('title'), ...ti), group('Price', look('price'), ...pr)];
+  if(c.cn) kids.push(group('Condition', 1, c.note ? el('p', 'cmp', 'Note on it: ' + c.note) : null, opt(!!p.new, 'Change New other to New', '', again(() => p.new = !p.new), 1)));
+  if(c.cf) kids.push(group('Shipping', 1, el('p', 'cmp', 'Now: ' + c.ship), opt(!!p.free, 'Make shipping free', '', again(() => p.free = !p.free), 1)));
+  $('main').replaceChildren(...kids); if(!whole) scrollTo(0, y);
+}
+function foot(c){ const w = wrong(c), n = lines(c).length; $('ok').disabled = !!w; $('ok').textContent = w || (n ? `Save ${n} change${n > 1 ? 's' : ''}` : 'Looks good') + (c.st === '' ? ` · +${c.pts}` : ''); }
+function next(){ const l = left(); if(l.length) show(l[0].id); else back(); }
+function back(){ if(history.state && history.state.card) history.back(); else home(); }
+$('ok').onclick = () => { const c = cards().find(c => c.id === at); if(!c || wrong(c)) return; const p = pk(c.id), first = !p.ok && c.st === ''; p.ok = 1; delete p.skip; save();
+  if(first){ const n = left().length ? c.pts : c.pts + 50, d = el('div', 'plus', '+' + n); d.setAttribute('role', 'status'); document.body.append(d); setTimeout(() => d.remove(), 900); if(navigator.vibrate) navigator.vibrate(20); }
+  next(); };
+$('skip').onclick = () => { if(!at) return; const p = pk(at); p.skip = 1; delete p.ok; save(); next(); };
+$('back').onclick = e => { if(view === 'card'){ e.preventDefault(); back(); } };
+addEventListener('popstate', () => { if(view === 'card') home(); });
+
+// ---------- start ----------
+function say(){ const b = []; if(problem) b.push(problem); $('status').textContent = b.join(' · '); }
+function pill(t, on){ $('pill').textContent = t; $('pill').className = 'pill' + (on ? ' on' : ''); }
+$('pill').onclick = () => { if(!localStorage.getItem('driveBackendUrl')) location.href = 'index.html'; else sync(); };
+$('ver').textContent = APP_VERSION; $('ver').title = 'Tap to load the latest version';
+$('ver').onclick = () => location.replace(location.pathname + '?v=' + Date.now());
+document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible') sync(); });
+addEventListener('online', sync);
+setInterval(() => { if(document.visibilityState === 'visible' && (asked || cards().some(c => c.st === 'sent'))) sync(); }, 6000);
+(async () => {
+  if(history.state && history.state.card) history.replaceState(null, '');
+  doc = store('reviseDoc'); draw(); await sync();
+  try{                                                            // a newer page is waiting?
+    const m = /APP_VERSION = '([^']+)'/.exec(await (await fetch(location.pathname + '?_=' + Date.now(), {cache:'no-store'})).text());
+    if(m && m[1] !== APP_VERSION) $('ver').textContent = `${APP_VERSION}: tap to update to ${m[1]}`;
+  }catch(e){}
+})();
+</script>
+</body>
+</html>
