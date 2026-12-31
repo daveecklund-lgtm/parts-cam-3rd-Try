@@ -31,9 +31,15 @@
   h1{font-family:'Oswald',sans-serif;font-size:19px;letter-spacing:.04em;font-weight:600;margin:0;text-transform:uppercase;}
   .pill{font-family:'IBM Plex Mono',monospace;font-size:11px;padding:9px 12px;border-radius:20px;border:1px solid var(--line);background:var(--panel);color:var(--text-dim);}
   .pill.on{color:var(--success);border-color:rgba(95,174,110,.4);}
-  .tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:0 14px 10px;}
+  .tabs{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;padding:0 14px 10px;}
   .tab{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--text);font-size:15px;font-weight:600;}
   .tab.active{background:var(--orange);border-color:var(--orange);color:#1c1d1f;}
+  .get{display:block;width:calc(100% - 28px);min-height:48px;margin:0 14px 10px;border-radius:10px;border:1px solid var(--blue);background:var(--panel);color:#9cc4e4;font-size:15.5px;font-weight:600;}
+  .get:disabled{color:var(--text-dim);border-color:var(--line);}
+  .money{font-size:15px;font-weight:600;margin-top:4px;}
+  .warn{font-size:13px;line-height:1.35;color:var(--amber);margin-top:3px;}
+  .stat{flex:none;width:72px;display:flex;align-items:center;justify-content:center;text-align:center;border-left:1px solid var(--line);font-size:12.5px;font-weight:600;line-height:1.3;color:var(--text-dim);padding:0 6px;}
+  .stat.in{color:var(--success);} .stat.chk,.stat.bad{color:var(--amber);}
   .status{padding:9px 14px 2px;font-size:12.5px;color:var(--text-dim);line-height:1.45;}
   .status .ver{background:none;border:0;color:inherit;font-size:inherit;padding:4px 0;text-decoration:underline;}
 
@@ -95,7 +101,8 @@
       <h1>Pick List</h1>
       <button class="pill" id="pill" type="button">Connecting</button>
     </header>
-    <div class="tabs"><button class="tab" id="tabTodo" type="button"></button><button class="tab" id="tabDone" type="button"></button></div>
+    <div class="tabs"><button class="tab" id="tabTodo" type="button"></button><button class="tab" id="tabDone" type="button"></button><button class="tab" id="tabXl" type="button"></button></div>
+    <button class="get" id="get" type="button">Get sales</button>
   </div>
   <div class="status"><span id="status"></span> <button class="ver" id="ver" type="button"></button></div>
   <main id="list"></main>
@@ -114,9 +121,9 @@
 </div>
 
 <script>
-const APP_VERSION = 'v1.1.0';     // bump when changing this page; Part Blaster publishes newer versions
+const APP_VERSION = 'v1.2.0';     // bump when changing this page; Part Blaster publishes newer versions
 const APP_DATE = '2026-12-30';
-const FOLDER = 'Ford Parts Photos', DATA = 'pick-phone.json';
+const FOLDER = 'Ford Parts Photos', DATA = 'pick-phone.json', SALES = 'sales-phone.json';
 const API = 'https://www.googleapis.com/drive/v3/files';
 const $ = id => document.getElementById(id);
 
@@ -211,9 +218,56 @@ async function sync(){
       const text = await (await drive(`${API}/${x.id}?alt=media`, {}, 60000)).text(), j = JSON.parse(text);
       await keep(text); use(j); sum = x.md5Checksum;
     }
-    problem = ''; send();
+    problem = ''; send(); await syncSales();
   }catch(e){ problem = e.message; if(!token) pill('Drive off'); }
-  finally{ busy = false; say(); if(!data) draw(); }
+  finally{ busy = false; getBtn(); say(); if(!data) draw(); }
+}
+
+// ---------- Get sales: one press pulls them from eBay and puts them in Excel (12/30) ----------
+// asked = the press still waiting for an answer.
+let sales = null, salesSum = '', asked = store('salesAsked') || 0, salesSay = '';
+async function syncSales(){
+  const f = await folder(), x = (await find(`'${f}' in parents and name='${SALES}'`, 'id,md5Checksum,size'))[0];
+  if(!x){ await upload({name: SALES, parents:[f]}, {}); return; }
+  if(x.md5Checksum === salesSum || +x.size <= 10) return;
+  sales = await (await drive(`${API}/${x.id}?alt=media`, {}, 60000)).json(); salesSum = x.md5Checksum;
+  if(asked && sales.asked >= asked && sales.state !== 'working'){
+    const n = (sales.rows || []).length;
+    salesSay = sales.state === 'error' ? 'Couldn’t get sales: ' + sales.msg : n ? '' : 'No new sales for Excel';
+    asked = 0; store('salesAsked', 0); }
+  draw();
+}
+function working(){ return !!(sales && asked && sales.asked >= asked && sales.state === 'working'); }
+function unsettled(){ return !!(sales && (sales.rows || []).some(r => r.st === 'sent')); }
+function getBtn(){
+  if(asked && Date.now() - asked > (working() ? 600000 : 180000)){
+    salesSay = working() ? 'Getting sales is taking too long. Check Part Blaster.' : 'No answer. Is Part Blaster open on a PC?'; asked = 0; store('salesAsked', 0); }
+  $('get').disabled = !!asked; $('get').textContent = working() ? 'Getting sales from eBay…' : asked ? 'Asking Part Blaster…' : 'Get sales';
+}
+async function getSales(){
+  if(asked) return; asked = Date.now(); store('salesAsked', asked); salesSay = ''; getBtn(); say();
+  try{ if(!(await connect())) throw new Error('Drive is not connected');
+    await upload({name: `ford-sales-${asked}.json`, parents:[await folder()]}, {do:'pull', at: asked}); }
+  catch(e){ asked = 0; store('salesAsked', 0); salesSay = 'Not sent: ' + e.message; getBtn(); say(); }
+}
+function money(n){ return '$' + (+n || 0).toFixed(2); }
+const XL = {in:'In Excel ✓', sent:'Waiting for Excel', chk:'Check Excel', bad:'Not added'};
+function saleRow(r){
+  const c = el('article', 'row'), o = el('div', 'open'), th = el('div', 'thumb'), t = el('div', 'txt'), p = rows[r.k] ? photos(rows[r.k]) : [];
+  if(p.length){ const im = el('img'); im.alt = ''; im.loading = 'lazy'; im.referrerPolicy = 'no-referrer'; im.src = small(p[0]); im.onerror = () => { im.onerror = null; im.src = p[0]; }; th.append(im); } else th.append('No photo');
+  const miss = [!r.pn && 'part #', !r.b && 'brand', !r.src && 'source', !r.loc && 'shelf'].filter(Boolean);
+  t.append(el('div', 'pn', r.pn || 'No part # found'), el('div', 'desc', r.t), el('div', 'money', `${money(r.p)}${r.sc ? ' + ' + money(r.sc) + ' shipping' : ''} · Qty ${r.q}`),
+    el('div', 'desc', [r.b, r.src, r.loc].filter(Boolean).join(' · ')));
+  if(miss.length) t.append(el('div', 'warn', 'Left blank in Excel: ' + miss.join(', ')));
+  if(r.msg) t.append(el('div', 'warn', r.msg));
+  o.append(th, t); c.append(o, el('div', 'stat ' + r.st, XL[r.st] || '')); return c;
+}
+function drawSales(){
+  const rs = (sales && sales.rows) || [];
+  if(rs.length) return rs.map(saleRow);
+  const e = el('div', 'empty'), ran = sales && sales.run_at;
+  e.append(el('b', '', ran ? 'Nothing new' : 'No sales yet'), ran ? 'Every unshipped sale was already in Excel.' : 'Press Get sales. New ones go into Excel and show here.');
+  return [e];
 }
 
 // ---------- the list ----------
@@ -264,15 +318,16 @@ function set(k, on){
 }
 function draw(){
   const a = keys('todo'), b = keys('done'), list = $('list');
-  $('tabTodo').textContent = `To pick (${a.length})`; $('tabDone').textContent = `Picked (${b.length})`;
-  $('tabTodo').className = 'tab' + (view === 'todo' ? ' active' : ''); $('tabDone').className = 'tab' + (view === 'done' ? ' active' : '');
+  $('tabTodo').textContent = `To pick (${a.length})`; $('tabDone').textContent = `Picked (${b.length})`; $('tabXl').textContent = `Excel (${((sales && sales.rows) || []).length})`;
+  $('tabTodo').className = 'tab' + (view === 'todo' ? ' active' : ''); $('tabDone').className = 'tab' + (view === 'done' ? ' active' : ''); $('tabXl').className = 'tab' + (view === 'xl' ? ' active' : '');
+  if(view === 'xl'){ list.replaceChildren(...drawSales()); return; }
   const ks = view === 'done' ? b : a;
   if(ks.length){ list.replaceChildren(...groups(ks)); return; }
   const e = el('div', 'empty');
   if(!localStorage.getItem('driveBackendUrl') && !data){
     e.append(el('b', '', 'This phone isn’t connected to Drive yet'), 'Connect once on the Camera page, then come back.', el('br'));
     const l = el('a', '', 'Open the Camera page'); l.href = 'index.html'; e.append(l);
-  } else if(!data) e.append(el('b', '', problem ? 'Couldn’t load the list' : 'No list yet'), problem || 'Press Sync eBay Sales in Part Blaster. The list shows up here about a minute later.');
+  } else if(!data) e.append(el('b', '', problem ? 'Couldn’t load the list' : 'No list yet'), problem || 'Press Get sales. The list shows up here in a minute or two.');
   else if(view === 'done') e.append(el('b', '', 'Nothing picked yet'), 'Parts you check off move here, so you can bring one back.');
   else e.append(el('b', '', b.length ? 'All picked' : 'Nothing to pick'), b.length ? `${b.length} part${b.length > 1 ? 's' : ''} picked.` : 'No unshipped sales in the last Sales pull.');
   list.replaceChildren(e);
@@ -283,6 +338,7 @@ function say(){
   const n = Object.values(marks).filter(m => !m.sent).length;
   if(n) b.push(`${n} check mark${n > 1 ? 's' : ''} waiting to send`);
   if(problem && data) b.push(problem);
+  if(salesSay) b.push(salesSay);
   $('status').textContent = b.join(' · ');
 }
 function pill(t, on){ $('pill').textContent = t; $('pill').className = 'pill' + (on ? ' on' : ''); }
@@ -330,15 +386,18 @@ addEventListener('keydown', e => { if(!at) return; if(e.key === 'Escape') closeF
 // ---------- start ----------
 $('tabTodo').onclick = () => { view = 'todo'; draw(); scrollTo(0, 0); };
 $('tabDone').onclick = () => { view = 'done'; draw(); scrollTo(0, 0); };
+$('tabXl').onclick = () => { view = 'xl'; draw(); scrollTo(0, 0); };
+$('get').onclick = getSales;
 $('pill').onclick = () => { if(!localStorage.getItem('driveBackendUrl')) location.href = 'index.html'; else sync(); };
 $('ver').textContent = APP_VERSION; $('ver').title = 'Tap to load the latest version';
 $('ver').onclick = () => location.replace(location.pathname + '?v=' + Date.now());
 document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible') sync(); else send(); });
 addEventListener('online', sync);
 setInterval(() => { if(document.visibilityState === 'visible') sync(); }, 30000);
+setInterval(() => { if(document.visibilityState === 'visible' && (asked || unsettled())) sync(); }, 6000);   // quicker while a press is waiting
 (async () => {
   if(history.state && history.state.pick) history.replaceState(null, '');
-  draw(); say();
+  draw(); getBtn(); say();
   const old = await kept(); if(old) use(old);
   await sync();
   try{                                                            // a newer page is waiting?
