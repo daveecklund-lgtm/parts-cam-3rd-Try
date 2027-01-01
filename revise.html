@@ -110,7 +110,7 @@
 <div class="foot" id="foot" hidden><div><button class="big alt" id="skip" type="button">Skip</button><button class="big go" id="ok" type="button"></button></div></div>
 
 <script>
-const APP_VERSION = 'v1.0.0';     // bump when changing this page; Part Blaster publishes newer versions
+const APP_VERSION = 'v1.0.1';     // bump when changing this page; Part Blaster publishes newer versions
 const FOLDER = 'Ford Parts Photos', DATA = 'revise-phone.json';
 const API = 'https://www.googleapis.com/drive/v3/files';
 const $ = id => document.getElementById(id);
@@ -288,9 +288,9 @@ function draw(){
       : lead('Sending to eBay', seen ? 'Part Blaster is updating them now. You can close this page.' : 'Asking Part Blaster.')); }
   else if(l.length){
     const n = cs.filter(c => c.st === '').length;
-    out.push(lead(l.length === n ? `${n} cards to play` : `${l.length} to go`, 'These are your oldest listings with no sales. Keep, fix or skip each one.'),
+    out.push(lead(l.length === n ? `${n} cards to play` : `${l.length} to go`, 'These get looked at but haven’t sold. Keep, fix or skip each one.'),
       btn(l.length === n ? 'Start' : 'Keep going', '', () => show(l[0].id))); }
-  else if(!r.length) out.push(today ? lead('Done for today', 'New cards tomorrow.') : lead('Ready for today’s 10?', 'Your oldest listings with no sales, one card at a time.'));
+  else if(!r.length) out.push(today ? lead('Done for today', 'New cards tomorrow.') : lead('Ready for today’s 10?', 'Older listings people look at but don’t buy, one card at a time.'));
   if(!asked && r.length){
     const n = r.filter(c => !picks[c.id].skip && lines(c).length).length;
     out.push(el('h2', '', 'Ready to send'), ...r.map(rowOf));
@@ -346,7 +346,7 @@ function paint(c, whole){
     top.append(s, n, x);
   }
   const facts = el('dl', 'facts'), add = (k, v, cls) => { if(v) facts.append(el('dt', '', k), typeof v === 'string' ? el('dd', cls || '', v) : v); };
-  add('Part #', c.pn || 'None on file', 'pn'); add('Condition', c.cond); add('Package', c.dims); add('Watchers', c.w ? String(c.w) : ''); add('Age', c.days > 60 ? `${Math.round(c.days / 30)} months in stock` : `${c.days} days in stock`); add('On eBay', `${c.q} available`);
+  add('Part #', c.pn || 'None on file', 'pn'); add('Condition', c.cond); add('Package', c.dims); add('Views', c.v ? `${c.v} in the last 90 days` : ''); add('Watchers', c.w ? String(c.w) : ''); add('Age', c.days > 60 ? `${Math.round(c.days / 30)} months in stock` : `${c.days} days in stock`); add('On eBay', `${c.q} available`);
   const li = el('dd'), a = el('a', '', 'Open on eBay'); a.href = 'https://www.ebay.com/itm/' + encodeURIComponent(c.id); a.target = '_blank'; a.rel = 'noopener noreferrer'; li.append(a); add('Listing', li);
 
   // title
